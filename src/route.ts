@@ -40,6 +40,7 @@ export const ROUTE_INFRA_IMPORTERS = {
   INFRASYS090: () => import("./infraScreens/sys/CommonMgm"),
   INFRASYS100: () => import("./infraScreens/sys/CommonMgm"),
   INFRASYS110: () => import("./infraScreens/sys/CommonMgm"),
+  INFRASYS120: () => import("./infraScreens/sys/CommonMgm"),
   APPR010: () => import("./infraScreens/appr/ApprMgm"),
   APPR020: () => import("./infraScreens/appr/ApprView"),
   WORK060: () => import("./infraScreens/work/WorkNightMgm"),
@@ -67,6 +68,7 @@ export const INFRA_ROUTE_MAP: Record<
   INFRASYS090: React.lazy(ROUTE_INFRA_IMPORTERS.INFRASYS090),
   INFRASYS100: React.lazy(ROUTE_INFRA_IMPORTERS.INFRASYS100),
   INFRASYS110: React.lazy(ROUTE_INFRA_IMPORTERS.INFRASYS110),
+  INFRASYS120: React.lazy(ROUTE_INFRA_IMPORTERS.INFRASYS120),
   APPR010: React.lazy(ROUTE_INFRA_IMPORTERS.APPR010), //IFAPR0010,/infraScreens/appr/,APPRMGM,결재 관리,MDI
   APPR020: React.lazy(ROUTE_INFRA_IMPORTERS.APPR020), //IFAPR0020,/infraScreens/appr/,APPRVIEW,결재 관리,MDI
   WORK060: React.lazy(ROUTE_INFRA_IMPORTERS.WORK060),
