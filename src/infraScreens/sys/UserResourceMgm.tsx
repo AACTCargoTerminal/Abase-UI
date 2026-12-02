@@ -148,7 +148,6 @@ export default function UserResourceMgm({
     getClass("OPCOD");
     getClass("HRPAT");
     getClass("TRMCD");
-    getClass("HRTAU");
     getClass("POSTN");
     getClass("HRMTR");
     getClass("HRORG");
@@ -845,7 +844,7 @@ export default function UserResourceMgm({
           {" "}
           <CommonDropDown
             title="HR 권한"
-            data={classCode?.["HRTAU"] || []}
+            data={classCode?.["HRPAT"] || []}
             dropHeight="15rem"
             header={commonHeader2}
             id="hrmtr"
