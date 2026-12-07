@@ -46,40 +46,8 @@ export default function Root() {
       )) ||
       trmData[0],
   );
-  const autoFlag = useSelector((state: RootState) => state.user.authCheck);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-
-  async function logout() {
-    const res = await getApi({
-      baseUrl: "AUTH",
-      method: "GET",
-      url: `/user/logout`,
-      pgmId: "",
-    });
-  }
-
-  async function check() {
-    const res = await getApi<UserInfoType>({
-      baseUrl: "AUTH",
-      method: "GET",
-      url: "",
-      pgmId: "",
-    });
-    if (res.ok) {
-      await logout();
-      dispatch(clearAll());
-      dispatch(clearAllErr());
-    } else {
-      document.getElementById("loginId")?.focus();
-    }
-  }
-
-  useEffect(() => {
-    if (!autoFlag) {
-      check();
-    }
-  }, [autoFlag]);
 
   useEffect(() => {
     if (saveFlag) {
@@ -97,7 +65,7 @@ export default function Root() {
       baseUrl: "AUTH",
       method: "GET",
       url: "/user/verity",
-      pgmId: "",
+      pgmId: "PGMID",
     });
     if (res.ok) {
       if (res.data) {
@@ -124,12 +92,10 @@ export default function Root() {
       sendErr("시스템을 클릭해주세요.");
       return;
     }
-
     if (selectTab["CODE_CODE"] === "SAMS") {
       sendErr("화물 관리 시스템은 준비중입니다.");
       return;
     }
-
     param.set("username", formData.username);
     param.set("password", formData.password);
     param.set(

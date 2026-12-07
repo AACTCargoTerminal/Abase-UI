@@ -78,7 +78,79 @@ export function sendLoading(flag: boolean) {
   store.dispatch(pushLoading(flag));
 }
 
+// CSRF 응답 타입
+interface CsrfResponse {
+  token: string;
+  headerName: string;
+}
+
+// CSRF 토큰 캐시
+let csrfToken: string | null = null;
+
+// 동시 발급 방지
+let csrfPromise: Promise<string> | null = null;
+
+// 인증 상태 변경 추적
+let csrfGeneration = 0;
+
+// CSRF 토큰 초기화
+export function clearCsrfToken() {
+  csrfGeneration++;
+  csrfToken = null;
+  csrfPromise = null;
+}
+
+// CSRF 검증 대상 Method
+function requiresCsrf(method: HttpMethod): boolean {
+  return method !== "GET";
+}
+
+// CSRF 토큰 조회
+export async function getCsrfToken(): Promise<string> {
+  // 기존 토큰 재사용
+  if (csrfToken) {
+    return csrfToken;
+  }
+
+  // 이미 발급 요청 중이면 해당 요청 재사용
+  if (csrfPromise) {
+    return csrfPromise;
+  }
+
+  const generation = csrfGeneration;
+
+  const pending = api
+    .get<CsrfResponse>("/csrf", {
+      baseURL: server.AUTH,
+    })
+    .then((r) => {
+      if (r.status !== 200 || !r.data?.token) {
+        throw new Error("CSRF 토큰 발급 실패");
+      }
+
+      // 발급 도중 로그인 또는 로그아웃된 경우
+      if (generation !== csrfGeneration) {
+        throw new Error("인증 상태가 변경되었습니다.");
+      }
+
+      csrfToken = r.data.token;
+
+      return csrfToken;
+    });
+
+  csrfPromise = pending;
+
+  try {
+    return await pending;
+  } finally {
+    if (csrfPromise === pending) {
+      csrfPromise = null;
+    }
+  }
+}
+
 //Main API 설정
+// Main API 설정
 export async function getApi<T>({
   method,
   url,
@@ -99,15 +171,17 @@ export async function getApi<T>({
   try {
     const path = window.location.pathname;
     const m = method.toUpperCase() as HttpMethod;
+
     const config: import("axios").AxiosRequestConfig = {
       baseURL: server[baseUrl],
       method: m,
       url,
       withCredentials: true,
-      timeout: import.meta.env.VITE_TIMEOUT,
+      timeout: Number(import.meta.env.VITE_TIMEOUT),
       validateStatus: () => true,
     };
 
+    // 파일 업로드
     if (files) {
       const fd = new FormData();
 
@@ -116,12 +190,19 @@ export async function getApi<T>({
           fd.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
         }
       }
-      for (const f of files) fd.append("files", f);
+
+      for (const f of files) {
+        fd.append("files", f);
+      }
+
       config.data = fd;
     } else {
+      // 일반 JSON 요청
       if (params && params.size > 0) {
         const obj = Object.fromEntries(params);
+
         config.data = JSON.stringify(obj);
+
         config.headers = {
           ...config.headers,
           "Content-Type": "application/json",
@@ -129,142 +210,227 @@ export async function getApi<T>({
       }
     }
 
+    // 공통 Header
     config.headers = {
       ...config.headers,
       PGMID: pgmId,
-      "MENU-MODE": path.split("/")[1].toUpperCase(),
+      "MENU-MODE": (path.split("/")[1] ?? "").toUpperCase(),
     };
+
+    // ==========================================
+    // CSRF 토큰 자동 추가
+    // ==========================================
+    if (requiresCsrf(m)) {
+      config.headers = {
+        ...config.headers,
+        "X-CSRF-TOKEN": await getCsrfToken(),
+      };
+    }
+
+    // API 호출
     const r = await api.request<T>(config);
+
     const status = r.status;
     const data = r.data;
+
+    // ==========================================
+    // 로그인 / 로그아웃 성공 시 CSRF 초기화
+    // ==========================================
+    if (
+      baseUrl === "AUTH" &&
+      status === 200 &&
+      ["/user/login", "/user/logout"].includes(url) &&
+      (!isEnvelope(data) || data.errFlag !== "Y")
+    ) {
+      clearCsrfToken();
+    }
+
+    // 응답 처리
     if (url.length === 0) {
       if (status === 200) {
         return { ok: true, data: null };
       }
-    } else {
-      switch (status) {
-        case 200:
-          if (data) {
-            if (typeof data === "string") {
-              return { ok: true, data: data };
-            } else if (isEnvelope(data)) {
-              if (data.errFlag === "Y") {
-                store.dispatch(
-                  pushError({
-                    id: uuidv4(),
-                    errFlag: "Y",
-                    errMsg: data.errMsg,
-                  }),
-                );
-                return { ok: false, data: null };
-              } else {
-                if (sucFlag) {
-                  store.dispatch(
-                    pushError({
-                      id: uuidv4(),
-                      errFlag: "C",
-                      errMsg: data.errMsg,
-                    }),
-                  );
-                }
+    }
 
-                if (Array.isArray(data.data)) {
-                  if (data.data.length === 0) {
-                    store.dispatch(
-                      pushError({
-                        id: uuidv4(),
-                        errFlag: "Y",
-                        errMsg: "데이터가 없습니다.",
-                      }),
-                    );
-                  }
-                }
-                return { ok: true, data: data.data as T };
-              }
-            } else if (isEnvelope2(data)) {
-              return { ok: true, data: data as T };
+    switch (status) {
+      case 200:
+        if (data) {
+          if (typeof data === "string") {
+            return { ok: true, data: data };
+          } else if (isEnvelope(data)) {
+            if (data.errFlag === "Y") {
+              store.dispatch(
+                pushError({
+                  id: uuidv4(),
+                  errFlag: "Y",
+                  errMsg: data.errMsg,
+                }),
+              );
+
+              return { ok: false, data: null };
             }
+
+            // 성공 메시지
+            if (sucFlag) {
+              store.dispatch(
+                pushError({
+                  id: uuidv4(),
+                  errFlag: "C",
+                  errMsg: data.errMsg,
+                }),
+              );
+            }
+
+            // 빈 배열 확인
+            if (Array.isArray(data.data) && data.data.length === 0) {
+              store.dispatch(
+                pushError({
+                  id: uuidv4(),
+                  errFlag: "Y",
+                  errMsg: "데이터가 없습니다.",
+                }),
+              );
+            }
+
+            return {
+              ok: true,
+              data: data.data as T,
+            };
+          } else if (isEnvelope2(data)) {
+            return {
+              ok: true,
+              data: data as T,
+            };
           }
-          break;
-        case 409:
+        }
+
+        break;
+
+      // 업무 오류
+      case 409:
+        store.dispatch(
+          pushError({
+            id: uuidv4(),
+            errFlag: "Y",
+            errMsg: String(data),
+          }),
+        );
+
+        return { ok: false, data: null };
+
+      // 접근 거부
+      case 403:
+        // CSRF 오류
+        if (data === "CSRF_INVALID") {
+          clearCsrfToken();
+
           store.dispatch(
             pushError({
               id: uuidv4(),
               errFlag: "Y",
-              errMsg: String(r.data),
+              errMsg: "보안 토큰이 만료되었습니다. 다시 시도해주세요.",
             }),
           );
 
           return { ok: false, data: null };
-        case 403:
-          store.dispatch(changeAutoFlag(true));
-          store.dispatch(
-            pushError({ id: uuidv4(), errFlag: "Y", errMsg: String(r.data) }),
-          );
-          store.dispatch(changeRd(true));
+        }
 
-          return { ok: false, data: null };
-        case 401:
-          store.dispatch(changeAutoFlag(true));
-          store.dispatch(
-            pushError({ id: uuidv4(), errFlag: "Y", errMsg: "재인증 필요" }),
-          );
-          store.dispatch(changeRd(true));
+        // 일반 접근 거부
+        store.dispatch(
+          pushError({
+            id: uuidv4(),
+            errFlag: "Y",
+            errMsg: String(data || "접근 권한이 없습니다."),
+          }),
+        );
 
-          return { ok: false, data: null };
-        default:
-          console.error(data);
-          if (data) {
-            if (typeof data === "string") {
-              store.dispatch(
-                pushError({ id: uuidv4(), errFlag: "Y", errMsg: data }),
-              );
-            } else if (isEnvelope(data)) {
-              store.dispatch(
-                pushError({
-                  id: uuidv4(),
-                  errFlag: data.errFlag,
-                  errMsg: data.errMsg,
-                }),
-              );
-            } else {
-              if (typeof data === "object" && "message" in data) {
-                store.dispatch(
-                  pushError({
-                    id: uuidv4(),
-                    errFlag: "Y",
-                    errMsg: String(data.message),
-                  }),
-                );
-              } else {
-                const text = Object.entries(data)
-                  .map(([key, value]) => `${key} : ${value}`) // 여기서 : 사용
-                  .join("\n");
-                store.dispatch(
-                  pushError({
-                    id: uuidv4(),
-                    errFlag: "Y",
-                    errMsg: text,
-                  }),
-                );
-              }
-            }
-          } else {
+        return { ok: false, data: null };
+
+      // 인증 만료
+      case 401:
+        clearCsrfToken();
+
+        store.dispatch(changeAutoFlag(true));
+
+        store.dispatch(
+          pushError({
+            id: uuidv4(),
+            errFlag: "Y",
+            errMsg: String(data || "재인증 필요"),
+          }),
+        );
+
+        store.dispatch(changeRd(true));
+
+        return { ok: false, data: null };
+
+      // 기타 오류
+      default:
+        console.error(data);
+
+        if (data) {
+          if (typeof data === "string") {
             store.dispatch(
-              pushError({ id: uuidv4(), errFlag: "Y", errMsg: "서버에러" }),
+              pushError({
+                id: uuidv4(),
+                errFlag: "Y",
+                errMsg: data,
+              }),
+            );
+          } else if (isEnvelope(data)) {
+            store.dispatch(
+              pushError({
+                id: uuidv4(),
+                errFlag: data.errFlag,
+                errMsg: data.errMsg,
+              }),
+            );
+          } else if (typeof data === "object" && "message" in data) {
+            store.dispatch(
+              pushError({
+                id: uuidv4(),
+                errFlag: "Y",
+                errMsg: String(data.message),
+              }),
+            );
+          } else {
+            const text = Object.entries(data)
+              .map(([key, value]) => `${key} : ${value}`)
+              .join("\n");
+
+            store.dispatch(
+              pushError({
+                id: uuidv4(),
+                errFlag: "Y",
+                errMsg: text,
+              }),
             );
           }
-          return { ok: false, data: null };
-      }
+        } else {
+          store.dispatch(
+            pushError({
+              id: uuidv4(),
+              errFlag: "Y",
+              errMsg: "서버에러",
+            }),
+          );
+        }
+
+        return { ok: false, data: null };
     }
 
     return { ok: false, data: null };
-  } catch (e: any) {
-    store.dispatch(changeAutoFlag(true));
-    store.dispatch(changeRd(true));
+  } catch (e: unknown) {
+    console.error(e);
+
     store.dispatch(
-      pushError({ id: uuidv4(), errFlag: "Y", errMsg: "시스템 점검중" }),
+      pushError({
+        id: uuidv4(),
+        errFlag: "Y",
+        errMsg: "서버 통신 또는 보안 토큰 발급에 실패했습니다.",
+      }),
     );
+
     return { ok: false, data: null };
   }
 }
