@@ -1,7 +1,16 @@
+import { useCallback, useEffect } from "react";
 import { CommonContainer } from "../../comp/Container";
 import { CommonInput } from "../../comp/Input";
-import type { ModalComp } from "../../Util/Type";
-import { ApplyListRow, ConfirmBox, EmptyBox, PastList } from "../gear/GearUtil";
+import { TableCust2 } from "../../comp/Table";
+import type { ModalComp, TableRow } from "../../Util/Type";
+import { getApi, sendErr, sendLoading } from "../../Util/Util";
+import {
+  ApplyDetail,
+  ApplyListRow,
+  ConfirmBox,
+  EmptyBox,
+  PastList,
+} from "../gear/GearUtil";
 
 export default function WorkHrDetail({
   param,
@@ -10,6 +19,28 @@ export default function WorkHrDetail({
   headerAction,
   outParam,
 }: ModalComp) {
+  if (!param?.REQ_DATE || !param?.USER_SID) {
+    sendErr("필수 파라미터가 없습니다.");
+    onClose();
+    return null;
+  }
+
+  useEffect(() => {
+    searchClick();
+  }, []);
+
+  const searchClick = useCallback(async () => {
+    sendLoading(true);
+    const ret = await getApi<Record<number, TableRow[]>>({
+      baseUrl: "INFRA",
+      method: "GET",
+      url: `/work/getWorkL010_009?date=${String(param.REQ_DATE).replaceAll("-", "")}&userSid=${param.USER_SID}`,
+      pgmId: pgmId,
+      sucFlag: true,
+    });
+    sendLoading(false);
+  }, [param]);
+
   return (
     <div className="px-5 py-2 flex flex-col gap-2">
       <CommonContainer title="스케줄 정보">
@@ -111,6 +142,15 @@ export default function WorkHrDetail({
             <CommonInput
               id="capsStart"
               value=""
+              label="신청 근무"
+              read={true}
+            />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput
+              id="capsStart"
+              value=""
               label="캡스 시작"
               read={true}
             />
@@ -118,6 +158,43 @@ export default function WorkHrDetail({
           <div className="mainInput">
             {" "}
             <CommonInput id="capsEnd" value="" label="캡스 종료" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="요청 시작" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="요청 종료" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="연장" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="야간" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="휴일" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="휴일연장" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput id="capsEnd" value="" label="사유" read={true} />
+          </div>
+          <div className="mainInput">
+            {" "}
+            <CommonInput
+              id="capsEnd"
+              value=""
+              label="휴게반영유무"
+              read={true}
+            />
           </div>
           <div className="mainInput">
             {" "}
@@ -163,11 +240,10 @@ export default function WorkHrDetail({
               read={true}
             />
           </div>
-          <div>
-            {" "}
-            <PastList deviceType="PC" pc={true} rows={[]} rowsOf={(r) => []} />
-          </div>
         </div>
+      </CommonContainer>
+      <CommonContainer title="LOG">
+        <TableCust2 body={[]} header={[]} height="15rem" width="100%" />
       </CommonContainer>
     </div>
   );
