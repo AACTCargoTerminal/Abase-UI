@@ -46,6 +46,7 @@ export const ROUTE_INFRA_IMPORTERS = {
   APPR020: () => import("./infraScreens/appr/ApprView"),
   WORK060: () => import("./infraScreens/work/WorkNightMgm"),
   WORK070: () => import("./infraScreens/work/WorkNightAdm"),
+  GEAR010: () => import("./infraScreens/gear/GearApplyMgm"),
 } as const;
 
 export type RouteInfraKey = keyof typeof ROUTE_INFRA_IMPORTERS;
@@ -75,6 +76,7 @@ export const INFRA_ROUTE_MAP: Record<
   APPR020: React.lazy(ROUTE_INFRA_IMPORTERS.APPR020), //IFAPR0020,/infraScreens/appr/,APPRVIEW,결재 관리,MDI
   WORK060: React.lazy(ROUTE_INFRA_IMPORTERS.WORK060),
   WORK070: React.lazy(ROUTE_INFRA_IMPORTERS.WORK070),
+  GEAR010: React.lazy(ROUTE_INFRA_IMPORTERS.GEAR010), //IFGEAR0010,/infraScreens/gear/,GEARAPPLYMGM,피복 신청 (직원),Mobile&Web
 };
 
 export const MODAL_ROUTE_IMPORTERS = {
@@ -103,6 +105,10 @@ export const MODAL_ROUTE_IMPORTERS = {
   WORK_HR_CAPS: () => import("./infraScreens/work/WorkHrCaps"),
   WORK_HR_CAPS_SEARCH: () => import("./infraScreens/work/WorkHrCapsSearch"),
   WORK_NT_INS: () => import("./infraScreens/work/WorkNightInsert"),
+  GEAR_APPLY_INS: () => import("./infraScreens/gear/GearApplyInsert"),
+  GEAR_APPLY_VIEW: () => import("./infraScreens/gear/GearApplyInsert"),
+  GEAR_APPLY_MODAL: () => import("./infraScreens/gear/GearApplyModal"),
+  GEAR_APPLY_AGREE: () => import("./infraScreens/gear/GearApplyModal"),
 } as const;
 
 export type ModalRouteKey = keyof typeof MODAL_ROUTE_IMPORTERS;
@@ -136,6 +142,10 @@ export const MODAL_ROUTE_MAP: Record<
   WORK_HR_CAPS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_CAPS),
   WORK_HR_CAPS_SEARCH: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_CAPS_SEARCH),
   WORK_NT_INS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_NT_INS),
+  GEAR_APPLY_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_INS),
+  GEAR_APPLY_VIEW: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_VIEW),
+  GEAR_APPLY_MODAL: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_MODAL),
+  GEAR_APPLY_AGREE: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_AGREE),
 };
 
 export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
@@ -211,6 +221,10 @@ export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
     { type: "SAVE", txt: "저장", actionType: "MODAL" },
     { type: "NONE", txt: "등본제출", actionType: "MODAL" },
   ],
+  GEAR_APPLY_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_APPLY_VIEW: [],
+  GEAR_APPLY_MODAL: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_APPLY_AGREE: [],
 };
 
 export const MODAL_SIZE_MAP: Record<
@@ -242,4 +256,8 @@ export const MODAL_SIZE_MAP: Record<
   WORK_HR_CAPS: "md",
   WORK_HR_CAPS_SEARCH: "md",
   WORK_NT_INS: "md",
+  GEAR_APPLY_INS: "lg",
+  GEAR_APPLY_VIEW: "lg",
+  GEAR_APPLY_MODAL: "sm",
+  GEAR_APPLY_AGREE: "lg",
 };
