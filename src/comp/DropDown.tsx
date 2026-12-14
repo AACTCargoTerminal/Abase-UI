@@ -12,6 +12,7 @@ import {
   IoIosArrowDown,
   IoIosArrowForward,
   IoIosArrowUp,
+  IoIosCloseCircleOutline,
   IoMdArrowDropleft,
   IoMdArrowDropright,
   IoMdClose,
@@ -22,6 +23,7 @@ import { Calendar, Divider } from "./Common";
 import moment from "moment";
 import { getInt, setTableChange } from "../Util/Util";
 import { createPortal } from "react-dom";
+import { IoCloseSharp } from "react-icons/io5";
 export type ShowToken =
   | { type: "index"; value: number }
   | { type: "sep"; value: string };
@@ -724,325 +726,573 @@ export function CommonDatePicker({
   );
 }
 
-export const CommonMultiDrop = React.memo(
-  function CommonMultiDrop({
-    data,
-    dropHeight,
-    header,
-    id,
-    check,
-    labelW,
-    title,
-    btnKey,
-    btnW,
-    onChange,
-    inputData,
-    maxLength = 2,
-  }: {
-    id: string;
-    check?: boolean;
-    title?: string;
-    header: TableHeaderType[];
-    dropHeight: string;
-    labelW?: string;
-    btnKey: string;
-    data: TableRow[];
-    btnW?: number;
-    inputData: { key: string; value: string; split: string };
-    maxLength?: number;
-    onChange: (v: string) => void;
-  }) {
-    const sum = useMemo(
-      () => header.reduce((sum, b) => sum + parseFloat(b.w), 0) + 5,
-      [header],
-    );
-    const [show, setShow] = useState(false);
-    const [txt, setTxt] = useState("");
-    const [filterTxt, setFilterTxt] = useState("");
-    const [btnArray, setBtnArray] = useState<Record<number, TableRow>>({});
-    const mainRef = useRef<HTMLInputElement>(null);
-    const [body, setBody] = useState<TableRow[]>(data);
-    const [btnOpen, setBtnOpen] = useState(false);
-    const [clear, setClear] =
-      useState<Record<number, { key: string; value: any }>>();
+export const CommonMultiDrop = React.memo(function CommonMultiDrop({
+  data,
+  header,
+  id,
+  title,
+  check,
+  labelW,
+  btnShow,
+  rowKey,
+  value,
+  onChange,
+}: {
+  id: string;
+  header: TableHeaderType[];
+  data: TableRow[];
+  btnShow: string;
+  title: string;
+  check?: boolean;
+  labelW: string;
+  /** 데이터가 재조회되어도 선택을 유지할 고유 컬럼 (선택 사항) */
+  rowKey?: string;
+  /** 부모가 관리하는 선택값 (원본 행 배열) */
+  value: TableRow[];
+  /** 사용자 선택/해제 시 다음 선택값 전달 */
+  onChange: (rows: TableRow[]) => void;
+}) {
+  const { useState, useRef, useMemo, useEffect, useLayoutEffect } = React;
 
-    const norm = (v: unknown) =>
-      String(v ?? "")
-        .trim()
-        .toLowerCase();
+  // 1. 원본 행 식별: 고유 컬럼이 없으면 원본 인덱스 사용
+  const { rows, stableKeys } = useMemo(() => {
+    const keys = data.map((row) => (rowKey ? row[rowKey] : undefined));
+    const stableKeys =
+      Boolean(rowKey) &&
+      keys.every((key) => typeof key === "string" || typeof key === "number") &&
+      new Set(keys.map((key) => `${typeof key}:${key}`)).size === data.length;
 
-    useEffect(() => {
-      if (!show) return;
+    return {
+      stableKeys,
+      rows: data.map((row, index) => ({
+        key: stableKeys
+          ? `key:${typeof keys[index]}:${keys[index]}`
+          : `index:${index}`,
+        row,
+      })),
+    };
+  }, [data, rowKey]);
 
-      const onDocPointerDown = (e: PointerEvent) => {
-        const t = e.target as Node;
-        if (mainRef.current?.contains(t)) return;
-        close();
+  const rowMap = useMemo(
+    () => new Map(rows.map((item) => [item.key, item])),
+    [rows],
+  );
+  // 부모의 value만을 선택 상태의 기준으로 사용한다.
+  // 고유 컬럼이 없다면 원본 행 객체의 참조로 매칭한다.
+  const selectedRows = useMemo(() => {
+    const referenceMap = new Map(rows.map((item) => [item.row, item]));
+    const seen = new Set<string>();
+    const result: typeof rows = [];
+    for (const row of value) {
+      const raw = rowKey ? row[rowKey] : undefined;
+      const item = stableKeys
+        ? rowMap.get(`key:${typeof raw}:${raw}`)
+        : referenceMap.get(row);
+      if (item && !seen.has(item.key)) {
+        seen.add(item.key);
+        result.push(item);
+      }
+    }
+    return result;
+  }, [value, rows, rowMap, rowKey, stableKeys]);
+
+  const selectedSet = useMemo(
+    () => new Set(selectedRows.map(({ key }) => key)),
+    [selectedRows],
+  );
+
+  const [txt, setTxt] = useState("");
+  const [show, setShow] = useState(false);
+  const [show2, setShow2] = useState(false);
+  const [btnNum, setBtnNum] = useState(0);
+  const [position, setPosition] = useState({
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 0,
+    vw: 0,
+    vh: 0,
+  });
+  const divRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const divRef2 = useRef<Record<string, HTMLSpanElement>>({});
+  const badgeRef = useRef<HTMLSpanElement>(null);
+  const arrowRef = useRef<HTMLButtonElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tableId = `dropTable-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  // 2. 검색 결과와 체크 상태는 별도 state 없이 계산
+  const mainHeader = useMemo<TableHeaderType[]>(
+    () => [
+      { key: "CHK", value: "", w: "3rem" },
+      ...header
+        .filter((item) => item.key !== "CHK")
+        .map((item) => ({ ...item })),
+    ],
+    [header],
+  );
+
+  const filteredRows = useMemo(() => {
+    const keyword = txt.trim().toLowerCase();
+    return keyword
+      ? rows.filter(({ row }) =>
+          Object.entries(row).some(
+            ([key, value]) =>
+              key !== "CHK" &&
+              String(value ?? "")
+                .toLowerCase()
+                .includes(keyword),
+          ),
+        )
+      : rows;
+  }, [rows, txt]);
+
+  const mainBody = useMemo<TableRow[]>(
+    () =>
+      filteredRows.map(({ key, row }) => ({
+        ...row,
+        CHK: selectedSet.has(key),
+      })),
+    [filteredRows, selectedSet],
+  );
+
+  // TableCust의 inChange는 현재 화면의 행 인덱스를 사용한다고 가정.
+  // 선택 상태가 바뀌면 현재 검색 결과에 맞는 변경 정보를 자동 생성.
+  const inChange = useMemo<
+    Record<number, { key: string; value: boolean }>
+  >(() => {
+    const result: Record<number, { key: string; value: boolean }> = {};
+    filteredRows.forEach(({ key }, i) => {
+      result[i] = { key: "CHK", value: selectedSet.has(key) };
+    });
+    return result;
+  }, [filteredRows, selectedSet]);
+
+  // 3. 선택/해제는 다음 값을 부모에게 전달한다.
+  // 부모가 value를 갱신하면 버튼, 체크박스, 팝오버가 함께 갱신된다.
+  const changeCheck = (key: string, checked: boolean) => {
+    const item = rowMap.get(key);
+    if (!item || selectedSet.has(key) === checked) return;
+    const next = checked
+      ? [...selectedRows, item]
+      : selectedRows.filter((v) => v.key !== key);
+    onChange(next.map(({ row }) => row));
+  };
+
+  const clearAll = () => {
+    if (value.length > 0) onChange([]);
+    setShow2(false);
+  };
+
+  const cancelHoverTimer = () => {
+    if (hoverTimer.current !== null) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  };
+
+  const handleMouseEnter = () => {
+    cancelHoverTimer();
+    setShow2(true);
+  };
+
+  const handleMouseLeave = () => {
+    cancelHoverTimer();
+    hoverTimer.current = setTimeout(() => {
+      setShow2(false);
+      hoverTimer.current = null;
+    }, 350);
+  };
+
+  useEffect(
+    () => () => {
+      if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
+    },
+    [],
+  );
+
+  // 4. 실제 버튼 + gap + 더보기 배지 + 화살표 너비 측정
+  useLayoutEffect(() => {
+    const el = divRef.current;
+    if (!el) return;
+
+    const calculate = () => {
+      const style = getComputedStyle(el);
+      const available = Math.max(
+        0,
+        el.clientWidth -
+          (parseFloat(style.paddingLeft) || 0) -
+          (parseFloat(style.paddingRight) || 0),
+      );
+      const gap = parseFloat(style.columnGap) || 0;
+      const widths = selectedRows.map(
+        ({ key }) => divRef2.current[key]?.getBoundingClientRect().width ?? 0,
+      );
+      const arrowWidth = arrowRef.current?.getBoundingClientRect().width ?? 0;
+      // +전체개수 배지를 측정해 숨김 개수 배지의 최대 자릿수 공간 확보
+      const badgeWidth = badgeRef.current?.getBoundingClientRect().width ?? 0;
+      const fullWidth = widths.reduce(
+        (sum, width) => sum + width + gap,
+        arrowWidth,
+      );
+
+      if (fullWidth <= available) {
+        setBtnNum(widths.length);
+        return;
+      }
+
+      let used = arrowWidth + badgeWidth + gap;
+      let count = 0;
+      for (const width of widths) {
+        if (used + width + gap > available) break;
+        used += width + gap;
+        count++;
+      }
+      setBtnNum(count);
+    };
+
+    calculate();
+    const observer = new ResizeObserver(calculate);
+    observer.observe(el);
+    if (measureRef.current) observer.observe(measureRef.current);
+    if (arrowRef.current) observer.observe(arrowRef.current);
+    return () => observer.disconnect();
+  }, [selectedRows, btnShow]);
+
+  const hiddenCount = Math.max(0, selectedRows.length - btnNum);
+  const overflowOpen = show2 && hiddenCount > 0;
+
+  useEffect(() => {
+    if (hiddenCount === 0) setShow2(false);
+  }, [hiddenCount]);
+
+  // 5. Portal 위치: 스크롤, 창 크기, 입력 영역 크기 변화 감지
+  useLayoutEffect(() => {
+    const el = divRef.current;
+    if (!el || (!show && !overflowOpen)) return;
+    const updatePosition = () => {
+      const rect = el.getBoundingClientRect();
+      const next = {
+        left: rect.left,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        vw: document.documentElement.clientWidth,
+        vh: window.innerHeight,
       };
+      setPosition((prev) =>
+        Object.keys(next).every(
+          (key) =>
+            prev[key as keyof typeof next] === next[key as keyof typeof next],
+        )
+          ? prev
+          : next,
+      );
+    };
+    updatePosition();
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(el);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [show, overflowOpen]);
 
-      // 캡처 단계로 등록(중요)
-      document.addEventListener("pointerdown", onDocPointerDown, true);
-      return () =>
-        document.removeEventListener("pointerdown", onDocPointerDown, true);
-    }, [show, btnArray, txt]);
-
-    const close = useCallback(() => {
+  // Portal도 내부 영역으로 취급하여 클릭할 때 닫히지 않게 처리
+  useEffect(() => {
+    if (!show && !overflowOpen) return;
+    const close = () => {
+      if (hoverTimer.current !== null) {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+      }
       setShow(false);
-      var outData = "";
+      setShow2(false);
+    };
+    const outside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (
+        [divRef.current, dropRef.current, popRef.current].some((el) =>
+          el?.contains(target),
+        )
+      )
+        return;
+      close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [show, overflowOpen]);
 
-      Object.values(btnArray).forEach((v, i) => {
-        if (i === Object.keys(btnArray).length - 1) {
-          outData += v[inputData.key];
-        } else {
-          outData += v[inputData.key] + inputData.split;
-        }
-      });
-      if (txt.length > 0) {
-        outData += inputData.split + txt;
-      }
-      onChange(outData.trim());
-    }, [btnArray, onChange, txt]);
+  const chipClass =
+    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#D5DFED] bg-[#EFF4FA] px-2 py-0.5 text-xs text-[#334155]";
+  const badgeClass =
+    "shrink-0 whitespace-nowrap rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-blue-600";
+  const labelOf = (row: TableRow) => String(row[btnShow] ?? "");
+  const renderChip = ({ key, row }: (typeof rows)[number]) => (
+    <button
+      key={key}
+      type="button"
+      title={`${labelOf(row)} 선택 해제`}
+      onClick={(e) => {
+        e.stopPropagation();
+        changeCheck(key, false);
+      }}
+      className={`${chipClass} group cursor-pointer hover:bg-[#C5D3E8] transition-colors`}>
+      <span>{labelOf(row)}</span>
+      <span
+        aria-hidden="true"
+        className="leading-none text-slate-400 group-hover:text-red-500">
+        ×
+      </span>
+    </button>
+  );
 
-    useEffect(() => {
-      if (filterTxt.length > 0) {
-        const target = norm(filterTxt);
-        const filterTmp = data.filter((item) =>
-          header.some((kv) => norm(item[kv.key]).includes(target)),
-        );
-        setBody(filterTmp);
-      } else {
-        setBody(data);
-      }
-    }, [filterTxt, data]);
+  const panelWidth = (minimum: number) =>
+    Math.max(0, Math.min(Math.max(position.width, minimum), position.vw - 16));
+  const panelLeft = (width: number) =>
+    Math.max(8, Math.min(position.left, position.vw - width - 8));
+  const popWidth = panelWidth(240);
+  const dropWidth = panelWidth(260);
+  const popAbove =
+    position.top >= 140 || position.top >= position.vh - position.bottom;
+  const dropAbove =
+    position.vh - position.bottom < 300 &&
+    position.top > position.vh - position.bottom;
+  const popHeight = Math.max(
+    0,
+    (popAbove ? position.top : position.vh - position.bottom) - 8,
+  );
+  const dropHeight = Math.max(
+    0,
+    (dropAbove ? position.top : position.vh - position.bottom) - 8,
+  );
 
-    useEffect(() => {
-      if (Object.keys(btnArray).length <= maxLength) {
-        setBtnOpen(false);
-      }
-    }, [Object.keys(btnArray).length]);
-
-    useEffect(() => {
-      if (inputData.value) {
-        const clearTmp: Record<number, { key: string; value: any }> = {};
-
-        const tmp = inputData.value.split(inputData.split);
-        const btnTmp: Record<number, TableRow> = {};
-        var strTmp = "";
-        tmp.forEach((item) => {
-          const findData = data.findIndex((v, i) => v[inputData.key] === item);
-          if (findData >= 0) {
-            btnTmp[findData] = data[findData];
-            clearTmp[findData] = { key: "CHK", value: true };
-          } else {
-            strTmp += item;
-          }
-        });
-
-        setClear(clearTmp);
-        setTxt(strTmp);
-        setBtnArray(btnTmp);
-      } else {
-        const tmp: Record<number, { key: string; value: any }> = {};
-        body.forEach((r, i) => (tmp[i] = { key: "CHK", value: false }));
-        setClear(tmp);
-        requestAnimationFrame(() => {
-          setClear(undefined);
-        });
-        setTxt("");
-        setBtnArray({});
-      }
-    }, [inputData]);
-
-    return (
-      <div
-        ref={mainRef}
-        className={`flex justify-center w-full rounded-md items-center gap-1 h-[100%]`}>
-        {title && (
-          <div
-            className={`flex gap-1 items-center w-[var(--w-label)]`}
-            style={{ "--w-label": labelW || "35%" } as React.CSSProperties}>
-            <label htmlFor={id} className={`text-nowrap text-gray-800`}>
-              {title}
-            </label>
-
-            {check && (
-              <div className="h-full flex items-start">
-                <span className={`text-red-500 text-nowrap font-bold`}>*</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="relative flex-1 h-full">
-          {Object.keys(btnArray).length > maxLength && (
-            <div
-              className={`absolute grid ${
-                btnW && "grid-cols-" + btnW
-              } gap-2 z-[999] bg-white border border-gray-400 rounded-md p-[1%] origin-bottom bottom-10 duration-500 ${
-                btnOpen ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
-              }`}
-              onMouseEnter={() => setBtnOpen(true)}
-              onMouseLeave={() => setBtnOpen(false)}>
-              {Object.keys(btnArray).map((r, i) => {
-                if (i + 1 > maxLength) {
-                  const num = getInt(r);
-                  return (
-                    <div
-                      className="border border-gray-400 px-[0.3rem] rounded-md py-[0.2rem] flex items-center justify-center hover:bg-[#C5D3E8] cursor-pointer"
-                      onClick={() => {
-                        setBtnArray((prev) => {
-                          const { [num]: _, ...rest } = prev;
-                          return rest;
-                        });
-                        const tmp: Record<number, { key: string; value: any }> =
-                          {};
-                        tmp[num] = { key: "CHK", value: false };
-                        setClear(tmp);
-                        requestAnimationFrame(() => {
-                          setClear(undefined);
-                        });
-                      }}>
-                      {btnArray[num][btnKey]}
-                    </div>
-                  );
-                } else {
-                  return null;
-                }
-              })}
-            </div>
-          )}
-
-          <div
-            className={`w-full h-full flex items-center gap-2 bg-white rounded-md border border-gray-300 px-3 py-1
-              focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500`}>
-            {Object.keys(btnArray).map((r, i) => {
-              const num = getInt(r);
-              if (i + 1 <= maxLength) {
-                return (
-                  <div
-                    onClick={() => {
-                      setBtnArray((prev) => {
-                        const { [num]: _, ...rest } = prev;
-                        return rest;
-                      });
-                      const tmp: Record<number, { key: string; value: any }> =
-                        {};
-                      tmp[num] = { key: "CHK", value: false };
-                      setClear(tmp);
-                      requestAnimationFrame(() => {
-                        setClear(undefined);
-                      });
-                    }}
-                    className="border border-gray-400 px-[1.5%] rounded-md py-[0.5%] hover:bg-[#C5D3E8] cursor-pointer">
-                    {btnArray[num][btnKey]}
-                  </div>
-                );
-              } else {
-                return null;
-              }
-            })}
-            {maxLength < Object.keys(btnArray).length && (
-              <div
-                onMouseEnter={() => setBtnOpen(true)}
-                onMouseLeave={() => setBtnOpen(false)}
-                className="border border-gray-400 px-[1.5%] rounded-md py-[0.5%] hover:bg-[#C5D3E8] cursor-pointer">
-                ...
-              </div>
-            )}
-            {Object.keys(btnArray).length > 0 && <Divider align="Verticle" />}
-
-            <input
-              id={id}
-              className="flex-1 h-full text-left focus:outline-none"
-              value={txt}
-              onChange={(e) => {
-                setTxt(e.target.value);
-              }}
-              onClick={() =>
-                setShow((prev) => {
-                  if (prev === true) {
-                    close();
-                  }
-
-                  return !prev;
-                })
-              }
-              autoComplete="off"
-            />
-
-            <div
-              onClick={(e) => {
-                e.stopPropagation();
-                setBtnArray({});
-                const tmp: Record<number, { key: string; value: any }> = {};
-                body.forEach((r, i) => (tmp[i] = { key: "CHK", value: false }));
-                setClear(tmp);
-                requestAnimationFrame(() => {
-                  setClear(undefined);
-                });
-              }}
-              className="rounded-full iconSize cursor-pointer hover:bg-gray-200 p-[1%]">
-              <IoMdClose className="text-gray-500" />
-            </div>
-          </div>
-          <div
-            className={`absolute ${
-              header.length === 1 ? "w-full" : "w-fit"
-            } z-999 left-0 top-full mt-1 border border-gray-300 rounded-md bg-white overflow-hidden transition duration-200 transform origin-top ${
-              show
-                ? "opacity-100 scale-y-100 pointer-events-auto"
-                : "opacity-0 scale-y-50 pointer-events-none"
-            }`}>
-            <div
-              className={`w-full mainInput h-full flex items-center bg-white rounded-md border border-gray-300 px-3 py-1
-              focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500`}>
-              <input
-                className="w-full h-full text-left focus:outline-none"
-                placeholder="Find"
-                autoComplete="off"
-                value={filterTxt}
-                onChange={(e) => {
-                  setFilterTxt(e.target.value);
+  return (
+    <div className="flex h-full w-full min-w-0 items-center justify-center gap-1 rounded-md">
+      {title && (
+        <div
+          className="flex shrink-0 items-center gap-1"
+          style={{ width: labelW || "35%" }}>
+          <label htmlFor={id} className="whitespace-nowrap text-gray-800">
+            {title}
+          </label>
+          {check && <span className="font-bold text-red-500">*</span>}
+        </div>
+      )}
+      <div className="relative h-full min-w-0 flex-1">
+        {/* 보이지 않는 측정 영역: 실제 버튼과 크기 관련 CSS 동일 */}
+        <div
+          className="pointer-events-none invisible absolute h-0 w-0 overflow-hidden"
+          aria-hidden="true">
+          <div ref={measureRef} className="flex w-max items-center gap-2">
+            {selectedRows.map(({ key, row }) => (
+              <span
+                key={key}
+                ref={(node) => {
+                  if (node) divRef2.current[key] = node;
+                  else delete divRef2.current[key];
                 }}
-              />
-            </div>
-            <TableCust
-              tableId="dropTable"
-              header={[
-                { key: "CHK", value: "", w: "3rem", onClickChk: true },
-                ...header,
-              ]}
-              body={body}
-              height={dropHeight}
-              onClick={(value) => {}}
-              inChange={clear}
-              changeValue={(i, k, v) => {
-                if (k === "CHK") {
-                  const findTmp = body.find((_, idx) => idx === i);
-                  if (findTmp) {
-                    if (v) {
-                      setBtnArray((prev) => ({ ...prev, [i]: findTmp }));
-                    } else {
-                      setBtnArray((prev) => {
-                        const { [i]: _, ...rest } = prev;
-                        return rest;
-                      });
-                    }
-                  }
-                }
-              }}
-              width={sum.toString() + "rem"}
-            />
+                className={chipClass}>
+                <span>{labelOf(row)}</span>
+                <span className="leading-none">×</span>
+              </span>
+            ))}
+            <span ref={badgeRef} className={badgeClass}>
+              +{selectedRows.length}
+            </span>
           </div>
         </div>
+
+        {/* 실제 입력 영역 */}
+        <div
+          ref={divRef}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShow((prev) => !prev);
+          }}
+          className={`flex h-full w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-md border bg-white px-1 py-1 ${show ? "border-blue-500 ring-1 ring-blue-500" : "border-gray-300"}`}>
+          {selectedRows.slice(0, btnNum).map(renderChip)}
+          {selectedRows.length === 0 && (
+            <span className="min-w-0 flex-1 truncate px-1 text-xs text-slate-400">
+              선택하세요
+            </span>
+          )}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onMouseEnter={handleMouseEnter}
+              onMouseLeave={handleMouseLeave}
+              onFocus={handleMouseEnter}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleMouseEnter();
+              }}
+              aria-expanded={overflowOpen}
+              aria-label={`숨겨진 선택 항목 ${hiddenCount}개 보기`}
+              className={`${badgeClass} cursor-pointer transition-colors ${overflowOpen ? "bg-blue-200 text-blue-700" : "hover:bg-blue-100"}`}>
+              +{hiddenCount}
+            </button>
+          )}
+          <button
+            id={id}
+            ref={arrowRef}
+            type="button"
+            aria-label={`${title || "항목"} 목록 열기`}
+            aria-expanded={show}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShow((prev) => !prev);
+            }}
+            className="ml-auto inline-flex size-4 shrink-0 items-center justify-center text-slate-500">
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true">
+              <path
+                d={show ? "M4 10L8 6L12 10" : "M4 6L8 10L12 6"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        {/* 선택 항목 팝오버: 전체 선택 항목 표시 및 전체 해제 */}
+        {overflowOpen &&
+          position.vw > 0 &&
+          createPortal(
+            <div
+              ref={popRef}
+              onMouseEnter={handleMouseEnter}
+              onMouseLeave={handleMouseLeave}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[10001] overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg"
+              style={{
+                left: panelLeft(popWidth),
+                width: popWidth,
+                maxHeight: popHeight,
+                ...(popAbove
+                  ? { bottom: position.vh - position.top + 4 }
+                  : { top: position.bottom + 4 }),
+              }}>
+              <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <span className="text-xs font-medium text-slate-600">
+                  선택된 항목{" "}
+                  <span className="text-blue-600">{selectedRows.length}개</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="shrink-0 text-xs text-slate-500 hover:text-red-500">
+                  전체 해제
+                </button>
+              </div>
+              <div className="flex max-h-[120px] flex-wrap gap-1.5 overflow-auto">
+                {selectedRows.map(renderChip)}
+              </div>
+            </div>,
+            document.body,
+          )}
+
+        {/* 검색 및 체크박스 목록 */}
+        {show &&
+          position.vw > 0 &&
+          createPortal(
+            <div
+              ref={dropRef}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[10000] overflow-auto rounded-lg border border-slate-300 bg-white shadow-lg"
+              style={{
+                left: panelLeft(dropWidth),
+                width: dropWidth,
+                maxHeight: dropHeight,
+                ...(dropAbove
+                  ? { bottom: position.vh - position.top + 2 }
+                  : { top: position.bottom + 2 }),
+              }}>
+              <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+                <svg
+                  viewBox="0 0 20 20"
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  className="shrink-0 text-slate-400"
+                  aria-hidden="true">
+                  <circle cx="8.5" cy="8.5" r="5.5" />
+                  <path d="M13 13l4 4" strokeLinecap="round" />
+                </svg>
+                <input
+                  value={txt}
+                  onChange={(e) => setTxt(e.target.value)}
+                  autoComplete="off"
+                  placeholder="찾기"
+                  aria-label="항목 검색"
+                  className="min-w-0 flex-1 text-sm outline-none"
+                />
+                {txt && (
+                  <button
+                    type="button"
+                    onClick={() => setTxt("")}
+                    aria-label="검색어 지우기"
+                    className="text-slate-400 hover:text-red-500">
+                    ×
+                  </button>
+                )}
+              </div>
+              {mainBody.length === 0 ? (
+                <div className="py-8 text-center text-sm text-slate-400">
+                  검색 결과가 없습니다.
+                </div>
+              ) : (
+                <TableCust
+                  tableId={tableId}
+                  header={mainHeader}
+                  body={mainBody}
+                  height="15rem"
+                  changeValue={(i, k, v) => {
+                    if (k !== "CHK") return;
+                    const item = filteredRows[i];
+                    if (item) changeCheck(item.key, v === true);
+                  }}
+                  inChange={inChange}
+                  onClick={() => {}}
+                  width="100%"
+                />
+              )}
+              <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs">
+                <span className="font-medium text-blue-600">
+                  {selectedRows.length}개 선택
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShow(false)}
+                  className="rounded bg-blue-600 px-2 py-1 text-white hover:bg-blue-700">
+                  선택 완료
+                </button>
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
-    );
-  },
-  (prev, next) => {
-    return (
-      prev.id === next.id &&
-      prev.data === next.data &&
-      prev.inputData === next.inputData
-    );
-  },
-);
+    </div>
+  );
+});

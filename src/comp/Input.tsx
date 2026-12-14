@@ -188,7 +188,8 @@ export const CommonInput = React.memo(
       prev.id === next.id &&
       prev.value === next.value &&
       prev.label === next.label &&
-      prev.onChange === next.onChange
+      prev.onChange === next.onChange &&
+      prev.backColor === next.backColor
     );
   },
 );
