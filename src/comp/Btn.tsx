@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { BtnFunType, BtnType, MenuBtnType } from "../Util/Type";
 import { createPortal } from "react-dom";
+import {
+  LuFileSpreadsheet,
+  LuPrinter,
+  LuSearch,
+  LuTrash2,
+  LuX,
+} from "react-icons/lu";
 
 export function Btn({
   onClick,
@@ -210,6 +217,156 @@ export function MenuBtn({ data, onClick, txt, type }: MenuBtnType) {
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+export type BtnCustVariant = "solid" | "line";
+
+export type BtnCustType = BtnType & {
+  variant?: BtnCustVariant;
+  icon?: React.ReactNode | null;
+};
+
+export function BtnCust({
+  onClick,
+  txt,
+  width,
+  type,
+  tooltip,
+  deviceType = "PC",
+  variant,
+  icon,
+}: BtnCustType) {
+  const lockedRef = useRef(false);
+  function setColor(type: BtnFunType): string {
+    switch (type) {
+      case "CLOSE":
+        return "#6B7684";
+      case "SAVE":
+        return "#1F5FBF";
+      case "DELETE":
+        return "#D93A3A";
+      case "SEARCH":
+        return "#1F5FBF";
+      case "PRINT":
+        return "#4E5968";
+      case "EXCEL":
+        return "#1D7346";
+      case "NONE":
+      default:
+        return "#1F5FBF";
+    }
+  }
+
+  // 색 채운 버튼의 hover 색
+  function setHovColor(type: BtnFunType): string {
+    switch (type) {
+      case "CLOSE":
+        return "#5E6874";
+      case "SAVE":
+        return "#1B54A8";
+      case "DELETE":
+        return "#BF3333";
+      case "SEARCH":
+        return "#1B54A8";
+      case "PRINT":
+        return "#454E5C";
+      case "EXCEL":
+        return "#1A653E";
+      case "NONE":
+      default:
+        return "#1B54A8";
+    }
+  }
+
+  // icon={null}이면 숨김
+  function setIcon(type: BtnFunType): React.ReactNode {
+    switch (type) {
+      case "DELETE":
+        return <LuTrash2 />;
+      case "SEARCH":
+        return <LuSearch />;
+      case "PRINT":
+        return <LuPrinter />;
+      case "EXCEL":
+        return <LuFileSpreadsheet />;
+      case "CLOSE":
+        return <LuX />;
+      default:
+        return null;
+    }
+  }
+
+  // variant가 없으면 SAVE만 색 채움
+  const solid = (variant ?? (type === "SAVE" ? "solid" : "line")) === "solid";
+  const shown = icon === undefined ? type && setIcon(type) : icon;
+  const colorClass = solid
+    ? "text-white border-transparent bg-[var(--bg)] shadow-sm hover:bg-[var(--hov-bg)]"
+    : `bg-white border-[#D1D6DB] shadow-xs hover:bg-[var(--hov-bg)] hover:border-[#B0B8C1] ${type === "DELETE" ? "text-[var(--bg)]" : "text-[#333D4B]"}`;
+
+  const handleClick = useCallback(() => {
+    if (lockedRef.current) return; // 더블클릭/연타 차단
+    lockedRef.current = true;
+
+    try {
+      onClick?.();
+    } finally {
+      window.setTimeout(() => {
+        lockedRef.current = false;
+      }, 500);
+    }
+  }, [onClick]);
+
+  return (
+    <div className="flex items-center justify-center cursor-pointer">
+      {deviceType === "PC" ? (
+        <div
+          title={tooltip}
+          className={`h-[clamp(28px,1.7vw,36px)] px-[clamp(10px,0.7vw,14px)] flex gap-[0.3rem] justify-center items-center rounded-md border font-bold text-[clamp(11px,0.7vw,14px)] text-nowrap duration-100 active:scale-95 ${colorClass}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleClick();
+          }}
+          style={
+            {
+              width: width,
+              "--bg": type && setColor(type),
+              "--hov-bg": solid ? type && setHovColor(type) : "#F9FAFB",
+            } as React.CSSProperties
+          }>
+          {shown && (
+            <span
+              className={`flex text-[1.15em] ${solid ? "" : "text-[var(--bg)]"}`}>
+              {shown}
+            </span>
+          )}
+          <span style={{ userSelect: "none" }}>{txt}</span>
+        </div>
+      ) : (
+        <div
+          title={tooltip}
+          className={`h-[26px] px-[0.5rem] flex gap-[0.3rem] justify-center items-center rounded-md border font-bold text-[11px] text-nowrap duration-100 active:scale-90 ${colorClass}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleClick();
+          }}
+          style={
+            {
+              width: width,
+              "--bg": type && setColor(type),
+              "--hov-bg": solid ? type && setHovColor(type) : "#F9FAFB",
+            } as React.CSSProperties
+          }>
+          {shown && (
+            <span
+              className={`flex text-[1.15em] ${solid ? "" : "text-[var(--bg)]"}`}>
+              {shown}
+            </span>
+          )}
+          <span style={{ userSelect: "none" }}>{txt}</span>
+        </div>
+      )}
     </div>
   );
 }
