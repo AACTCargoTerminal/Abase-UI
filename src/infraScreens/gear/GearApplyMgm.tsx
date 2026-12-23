@@ -6,51 +6,68 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import store from "../../slices/store";
 import { CommonDropDown } from "../../comp/DropDown";
 import { commonHeader2 } from "../../Util/Header";
-import { ToggleBtn } from "../../comp/Common";
+import { isModalOpen, ModalCust2, ToggleBtn } from "../../comp/Common";
 import type { DefInfraComp, PageHandle, TableRow } from "../../Util/Type";
 import { getApi, openModal, sendErr, sendLoading } from "../../Util/Util";
 import { CommonContainer } from "../../comp/Container";
-import { Btn } from "../../comp/Btn";
+import { BtnCust } from "../../comp/Btn";
 import { CommonInput } from "../../comp/Input";
 import dayjs from "dayjs";
-import { PiArrowRightLight, PiFileXlsLight } from "react-icons/pi";
 import {
-  downloadBase64,
-  formatDate,
-  normalizeGearRows,
-  sizesOf,
-  sizeNameOf,
-  visitText,
+  PiArrowRightLight,
+  PiFileXlsLight,
+  PiTShirtLight,
+} from "react-icons/pi";
+import { Badge } from "../../comp/Badge";
+import { EmptyBox } from "../../comp/Box";
+import { ListBox, ListItem, ListTable } from "../../comp/List";
+import GearApplyDetail, {
+  type DetailAct,
+  type SizeEdit,
+} from "./GearApplyDetail";
+import {
+  FONT,
   cx,
   codeKey,
   applyLabel,
+  formatDate,
+  sizesOf,
+  sizeNameOf,
+  normalizeGearRows,
+  downloadBase64,
+  itemTitle,
+  totalText,
+  visitText,
+  statusOf,
+  applyView,
   C,
-  FONT,
-  FOCUS,
-  EmptyBox,
-  ConfirmBox,
-  PastList,
-  ApplyListRow,
-  ApplyDetail,
-  type SizeEdit,
-  type DetailAct,
 } from "./GearUtil";
-
-const TYPE_TABS = [
-  { key: "ALL", name: "전체" },
-  { key: "INITIAL", name: "신규" },
-  { key: "REGULAR", name: "정기" },
-  { key: "REPLACE", name: "교체" },
-];
 
 type RegularFile = { name: string; size: number; base64: string };
 type SizeChange = { item: string; from: string; to: string };
 
 const APPLY_HINT = "오른쪽 위 [신청] 버튼으로 신청할 수 있습니다.";
+
+const FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300";
+
+const PAST_HEADS = ["유형", "신청", "품목", "일자", "상태", ""];
+const PAST_GRID =
+  "grid-cols-[3.5rem_minmax(0,1.2fr)_minmax(0,1.5fr)_8rem_6rem_4.5rem]";
+
+const CARD = "rounded-xl border border-slate-200 bg-white";
+const ROW_TEXT = "flex min-w-0 flex-1 flex-col gap-0.5";
+const ROW_SUB = "truncate tabular-nums text-slate-500";
+const titleCls = (r: TableRow) =>
+  cx(
+    "truncate font-semibold",
+    statusOf(r) === "CANCEL" ? "text-slate-400 line-through" : "text-slate-900",
+  );
 
 const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
   ({ pgmId, deviceType }, ref) => {
@@ -60,6 +77,14 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
     const [items, setItems] = useState<Record<string, TableRow[]>>({});
     const [itemSizes, setItemSizes] = useState<TableRow[]>([]);
     const [typeTab, setTypeTab] = useState("ALL");
+    const [typeRows, setTypeRows] = useState<TableRow[]>([]);
+    const typeTabs = useMemo(
+      () => [
+        { key: "ALL", name: "전체" },
+        ...typeRows.map((r) => ({ key: r["CODE_CODE"], name: r["CODE_NAME"] })),
+      ],
+      [typeRows],
+    );
     const [regularDepts, setRegularDepts] = useState<TableRow[]>([]);
     const [regularDept, setRegularDept] = useState("");
     const [regularFile, setRegularFile] = useState<RegularFile | null>(null);
@@ -111,6 +136,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
       setItems(map);
       setGrid1((res.ok && res.data?.[0]) || []);
       setRegularDepts((res.ok && res.data?.[2]) || []);
+      setTypeRows((res.ok && res.data?.[3]) || []);
     }, [year, pgmId]);
 
     useEffect(() => {
@@ -139,7 +165,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
         if (e.key !== "Enter") return;
         if (!rootRef.current?.offsetParent) return;
         if (!/^\d{4}$/.test(year)) return;
-        if (store.getState().user.modalRoute.flag) return;
+        if (store.getState().user.modalRoute.flag || isModalOpen()) return;
         e.preventDefault();
         const active = document.activeElement as HTMLElement | null;
         if (
@@ -165,9 +191,33 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
       openModal({
         array: [
           {
-            id: "GEAR_APPLY_MODAL",
+            id: "GEAR_VISIT_INS",
             name: r["VISIT_DATE"] ? "방문 예약 변경" : "방문 예약",
-            param: { MODE: "PICKUP", ROW: r },
+            param: { ROW: r },
+          },
+        ],
+      });
+    }
+
+    function insertClick() {
+      openModal({
+        array: [
+          {
+            id: "GEAR_APPLY_INS",
+            name: "피복 신청",
+            param: { DEVICE_TYPE: deviceType },
+          },
+        ],
+      });
+    }
+
+    function viewClick(r: TableRow) {
+      openModal({
+        array: [
+          {
+            id: "GEAR_APPLY_VIEW",
+            name: `신청 상세 (${r["APPLY_NO"]})`,
+            param: { ROW: r },
           },
         ],
       });
@@ -185,10 +235,12 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             id: "GEAR_APPLY_AGREE",
             name: "피복 지급 동의서",
             param: {
-              MODE: "AGREE",
-              LABEL: applyLabel(r),
-              DATE: formatDate(r["APPLY_TIME"]).replace(/-/g, "."),
-              SIZES: sizes,
+              DATA: {
+                LABEL: applyLabel(r),
+                DATE: formatDate(r["APPLY_TIME"]).replace(/-/g, "."),
+                SIZES: sizes,
+              },
+              ITEM_SIZES: itemSizes,
             },
           },
         ],
@@ -375,7 +427,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
       rowsOf: sizeRowsOf,
     };
     const detailPanel = (r: TableRow) => (
-      <ApplyDetail
+      <GearApplyDetail
         key={String(r["GEAR_APPLY_SID"])}
         r={r}
         rows={rowsOf(r)}
@@ -425,13 +477,13 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                           />
                         </div>
                       )}
-                      <Btn
+                      <BtnCust
                         txt="정기 양식"
                         type="EXCEL"
                         deviceType={deviceType}
                         onClick={() => regularDown()}
                       />
-                      <Btn
+                      <BtnCust
                         txt="정기 일괄신청"
                         type="SAVE"
                         deviceType={deviceType}
@@ -448,21 +500,11 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                       />
                     </>
                   )}
-                  <Btn
+                  <BtnCust
                     txt="신청"
                     type="SAVE"
                     deviceType={deviceType}
-                    onClick={() =>
-                      openModal({
-                        array: [
-                          {
-                            id: "GEAR_APPLY_INS",
-                            name: "피복 신청",
-                            param: {},
-                          },
-                        ],
-                      })
-                    }
+                    onClick={() => insertClick()}
                   />
                 </div>
               </div>
@@ -470,7 +512,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             <div
               className={cx(
                 "flex flex-col gap-4 rounded-md bg-slate-50 p-3",
-                C.body,
+                "break-keep text-slate-700",
               )}
               style={{ fontSize: FONT }}>
               {allGrid.length > 0 && (
@@ -483,10 +525,10 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                             ? -1
                             : Math.max(
                                 0,
-                                TYPE_TABS.findIndex((t) => t.key === typeTab),
+                                typeTabs.findIndex((t) => t.key === typeTab),
                               )
                         }
-                        array={TYPE_TABS.map((t) => ({
+                        array={typeTabs.map((t) => ({
                           key: t.key,
                           value: `${t.name} ${tabCount[t.key] || 0}`,
                         }))}
@@ -506,9 +548,11 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                         setEditSid("");
                       }}
                       className={cx(
-                        C.tabBtn,
+                        "h-[2.2rem] rounded-sm border px-4 transition-colors",
                         FOCUS,
-                        showPast ? C.tabOn : C.tabOff,
+                        showPast
+                          ? "border-blue-500 bg-blue-50 font-bold text-blue-500"
+                          : "border-gray-300 bg-white text-gray-700 hover:bg-slate-50",
                       )}>
                       지난 신청{" "}
                       <span className="tabular-nums">{pastApps.length}</span>
@@ -517,6 +561,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
 
                   {listRows.length === 0 ? (
                     <EmptyBox
+                      icon={PiTShirtLight}
                       title={
                         showPast
                           ? "지난 신청이 없습니다"
@@ -525,11 +570,22 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                       sub={!showPast && APPLY_HINT}
                     />
                   ) : showPast ? (
-                    <PastList
-                      rows={listRows}
-                      rowsOf={rowsOf}
+                    <ListTable
+                      heads={PAST_HEADS}
+                      grid={PAST_GRID}
                       pc={pc}
-                      deviceType={deviceType}
+                      rows={listRows.map((r) =>
+                        pastRow(
+                          r,
+                          rowsOf(r),
+                          <BtnCust
+                            txt="상세"
+                            type="NONE"
+                            deviceType={deviceType}
+                            onClick={() => viewClick(r)}
+                          />,
+                        ),
+                      )}
                     />
                   ) : (
                     <div
@@ -546,16 +602,19 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                           aria-label="신청 목록"
                           className={cx(
                             "overflow-y-auto",
-                            C.card,
+                            CARD,
                             pc ? "absolute inset-0" : "max-h-[20rem]",
                           )}>
                           {listRows.map((r) => (
-                            <ApplyListRow
+                            <ListItem
                               key={String(r["GEAR_APPLY_SID"])}
-                              r={r}
-                              rows={rowsOf(r)}
+                              mark={r["APPLY_TYPE_NAME"]}
+                              title={listTitle(r, rowsOf(r))}
+                              sub={whenLine(r)}
+                              right={statusPill(r)}
                               on={r === selApp}
-                              onSel={selectApp}
+                              off={statusOf(r) === "CANCEL"}
+                              onClick={() => selectApp(r)}
                             />
                           ))}
                         </div>
@@ -564,7 +623,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                         <div
                           className={cx(
                             "flex flex-col overflow-hidden",
-                            C.card,
+                            CARD,
                             pc ? "min-w-0 flex-1" : "w-full",
                           )}>
                           {detailPanel(selApp)}
@@ -577,6 +636,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
 
               {allGrid.length === 0 && (
                 <EmptyBox
+                  icon={PiTShirtLight}
                   title={`${year}년 신청 내역이 없습니다`}
                   sub={APPLY_HINT}
                 />
@@ -584,7 +644,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             </div>
           </CommonContainer>
 
-          <ConfirmBox
+          <ModalCust2
             open={!!regularFile}
             title="정기 일괄 신청"
             btn="신청"
@@ -608,8 +668,8 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                 </div>
               </div>
             )}
-          </ConfirmBox>
-          <ConfirmBox
+          </ModalCust2>
+          <ModalCust2
             open={!!sizeConfirm}
             title="사이즈 변경"
             btn="변경"
@@ -619,59 +679,61 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             onOk={() => sizeConfirm && sizeSave(sizeConfirm.r)}
             onClose={() => setSizeConfirm(null)}>
             {sizeConfirm && (
-              <div className={C.grayList}>
-                {sizeConfirm.changes.map((c) => (
-                  <div key={c.item} className={C.grayRow}>
-                    <span className="truncate text-slate-600">{c.item}</span>
-                    <span className="flex shrink-0 items-center gap-1.5">
+              <ListBox
+                rows={sizeConfirm.changes.map((c) => ({
+                  label: c.item,
+                  value: (
+                    <>
                       <span className="text-slate-400 line-through">
                         {c.from}
                       </span>
                       <PiArrowRightLight className="text-slate-400" />
                       <b className="text-blue-600">{c.to}</b>
-                    </span>
-                  </div>
-                ))}
-              </div>
+                    </>
+                  ),
+                }))}
+              />
             )}
-          </ConfirmBox>
-          <ConfirmBox
+          </ModalCust2>
+          <ModalCust2
             open={!!cancelConfirm}
             title="신청 취소"
             btn="신청 취소"
             btnType="DELETE"
             ask="신청을 취소하시겠습니까?"
-            sub={cancelConfirm && applyLabel(cancelConfirm)}
+            sub={
+              cancelConfirm &&
+              `${applyLabel(cancelConfirm)} · ${totalText(rowsOf(cancelConfirm), "APPLY_QTY")}`
+            }
             deviceType={deviceType}
             onOk={() => cancelConfirm && cancelSave(cancelConfirm)}
             onClose={() => setCancelConfirm(null)}>
             {cancelConfirm && (
               <>
-                <div className={C.grayList}>
-                  {rowsOf(cancelConfirm).map((d, i) => (
-                    <div key={i} className={C.grayRow}>
-                      <span className="truncate text-slate-600">
-                        {d["ITEM_NAME"]}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
+                <ListBox
+                  scroll
+                  rows={rowsOf(cancelConfirm).map((d) => ({
+                    label: d["ITEM_NAME"],
+                    value: (
+                      <>
                         {d["SIZE_CODE"] !== "NONE" && d["SIZE_NAME"] && (
                           <b className="text-slate-900">{d["SIZE_NAME"]}</b>
                         )}
                         <span className="tabular-nums text-slate-400">
                           ×{d["APPLY_QTY"]}
                         </span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                      </>
+                    ),
+                  }))}
+                />
                 {cancelConfirm["VISIT_DATE"] && (
-                  <span className={C.note}>
+                  <span className={C.sub}>
                     방문 예약 {visitText(cancelConfirm)} 도 같이 취소됩니다.
                   </span>
                 )}
               </>
             )}
-          </ConfirmBox>
+          </ModalCust2>
         </div>
       </div>
     );
@@ -679,3 +741,59 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
 );
 
 export default GearApplyMgm;
+
+/* ===== 목록 조각 ===== */
+
+function pastRow(r: TableRow, rows: TableRow[], btn: ReactNode) {
+  const title = <div className={titleCls(r)}>{listTitle(r, rows)}</div>;
+  return {
+    key: String(r["GEAR_APPLY_SID"]),
+    cells: [
+      <div className={C.sub}>{r["APPLY_TYPE_NAME"]}</div>,
+      title,
+      <div
+        className="truncate text-slate-600"
+        title={rows.map((d) => d["ITEM_NAME"]).join(", ")}>
+        {itemTitle(rows)}
+      </div>,
+      <div className={ROW_SUB}>{whenLine(r)}</div>,
+      <div className="flex">{statusPill(r)}</div>,
+      <div className="flex justify-end">{btn}</div>,
+    ],
+    small: (
+      <>
+        <div className={ROW_TEXT}>
+          {title}
+          <div className={ROW_SUB}>
+            {itemTitle(rows)} · {whenLine(r)}
+          </div>
+        </div>
+        {statusPill(r)}
+        {btn}
+      </>
+    ),
+  };
+}
+
+function listTitle(r: TableRow, rows: TableRow[]) {
+  const type = r["APPLY_TYPE_NAME"];
+  if (r["APPLY_TYPE"] === "REPLACE") {
+    const reason = r["REPLACE_REASON_NAME"] || "";
+    return reason ? `${type} · ${reason}` : type;
+  }
+  if (r["APPLY_TYPE"] === "REGULAR" && r["ISSUE_BASE_YEAR"] && r["SEASON_NAME"])
+    return `${r["ISSUE_BASE_YEAR"]}년 ${r["SEASON_NAME"]} ${type}`;
+  return rows.length ? `${type} 지급 ${rows.length}종` : type;
+}
+
+const whenLine = (r: TableRow) => applyView(r).when;
+
+function statusPill(r: TableRow) {
+  const { pill } = applyView(r);
+  return (
+    <Badge
+      txt={pill.txt}
+      className={cx("px-2.5 py-1 text-[0.9em]", pill.color)}
+    />
+  );
+}

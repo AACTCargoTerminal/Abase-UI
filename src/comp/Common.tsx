@@ -4,6 +4,7 @@ import { MdErrorOutline, MdOutlineCheckCircle } from "react-icons/md";
 import React, {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,9 +15,11 @@ import React, {
 import { changeRd, changeVisible, clearAllErr, delError } from "../slices/err";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  type BtnFunType,
   type BtnType,
   type CalendarType,
   type DayType,
+  type DeviceType,
   type ErrorToastProps,
   type ModalProps,
   type MonType,
@@ -29,6 +32,7 @@ import { IoIosArrowBack, IoIosArrowForward } from "react-icons/io";
 import moment from "moment";
 import { createPortal } from "react-dom";
 import { IoMdClose } from "react-icons/io";
+import { LuX } from "react-icons/lu";
 import {
   closeConfirm,
   setConfirmListener,
@@ -1494,6 +1498,156 @@ export function Divider({ align }: { align: "Horizen" | "Verticle" }) {
       }`}>
       {align === "Verticle" && <span>&nbsp;</span>}
     </div>
+  );
+}
+
+// 열린 모달 순서 (Esc는 맨 위 모달만 닫음)
+const modalStack: string[] = [];
+let modalBodyOverflow = "";
+
+export const isModalOpen = () => modalStack.length > 0;
+
+const modalWidth = {
+  sm: "max-w-[max(360px,24vw)]",
+  md: "max-w-[max(520px,34vw)]",
+  lg: "max-w-[max(720px,50vw)]",
+};
+
+export type ModalCust2Size = keyof typeof modalWidth;
+
+export type ModalCust2Props = {
+  open: boolean;
+  title: ReactNode;
+  size?: ModalCust2Size;
+  deviceType?: DeviceType;
+  onClose: () => void;
+  children?: ReactNode;
+  footer?: ReactNode;
+  ask?: string;
+  sub?: ReactNode;
+  btn?: string;
+  btnType?: BtnFunType;
+  onOk?: () => void;
+};
+
+export function ModalCust2({
+  open,
+  title,
+  size,
+  deviceType,
+  onClose,
+  children,
+  footer,
+  ask,
+  sub,
+  btn = "확인",
+  btnType = "SAVE",
+  onOk,
+}: ModalCust2Props) {
+  const id = useId();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const mobile = deviceType === "MOBILE";
+  const confirm = ask !== undefined; // ask가 있으면 확인창
+
+  useEffect(() => {
+    if (!open) return;
+    modalStack.push(id);
+    // 첫 모달일 때만 뒤 스크롤 잠금
+    if (modalStack.length === 1) {
+      modalBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && modalStack[modalStack.length - 1] === id) {
+        e.stopPropagation();
+        closeRef.current();
+      }
+    };
+    // ModalCust 위에 떠도 Esc를 먼저 받음
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      const i = modalStack.indexOf(id);
+      if (i >= 0) modalStack.splice(i, 1);
+      if (modalStack.length === 0)
+        document.body.style.overflow = modalBodyOverflow;
+    };
+  }, [open, id]);
+
+  if (!open) return null;
+
+  // footer가 없으면 onOk로 닫기/확인 버튼 자동 생성
+  const buttons =
+    footer ??
+    (onOk ? (
+      <>
+        <BtnCust
+          txt="닫기"
+          type="CLOSE"
+          icon={null}
+          deviceType={deviceType}
+          onClick={onClose}
+        />
+        <BtnCust
+          txt={btn}
+          type={btnType}
+          variant="solid"
+          icon={null}
+          deviceType={deviceType}
+          onClick={onOk}
+        />
+      </>
+    ) : null);
+
+  return createPortal(
+    <div
+      className={`fixed inset-0 z-[900] flex items-center justify-center bg-[rgba(15,23,42,0.45)] ${
+        mobile ? "p-3" : "p-6"
+      }`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true">
+      <div
+        className={`flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_56px_-12px_rgba(15,23,42,0.35)] ${
+          modalWidth[size ?? (confirm ? "sm" : "md")]
+        }`}>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E5E8EB] bg-[#F4F6F9] py-3 pr-3 pl-6">
+          <span className="truncate text-[clamp(14px,0.9vw,18px)] font-bold text-[#191F28]">
+            {title}
+          </span>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            className="flex size-[clamp(28px,1.8vw,36px)] shrink-0 cursor-pointer items-center justify-center rounded-lg text-[clamp(16px,1vw,20px)] text-[#8B95A1] transition-colors hover:bg-[#E5E8EB] hover:text-[#4E5968] focus-visible:outline-2 focus-visible:outline-[#1F5FBF]">
+            <LuX />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {confirm ? (
+            <div className="flex flex-col gap-3 px-6 py-4 text-[clamp(12px,0.7vw,14px)] break-keep text-slate-700">
+              <span className="font-semibold text-slate-900">{ask}</span>
+              {sub && <span className="text-slate-500">{sub}</span>}
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+        </div>
+        {buttons && (
+          <div
+            className={`flex shrink-0 gap-2 border-t border-[#E5E8EB] bg-[#F7F8FA] px-6 py-3 ${
+              mobile ? "[&>*]:flex-1" : "justify-end"
+            }`}>
+            {buttons}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

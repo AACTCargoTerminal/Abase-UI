@@ -1,44 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSelector } from "react-redux";
-import type { RootState } from "../../slices/store";
-import type { ModalComp, TableRow } from "../../Util/Type";
+import type { ModalComp, TableHeaderType, TableRow } from "../../Util/Type";
 import { CommonDropDown } from "../../comp/DropDown";
 import { getApi, sendErr, sendLoading } from "../../Util/Util";
-import { GearAgreeDoc } from "./GearAgreeDoc";
 import {
-  formatDate,
-  pickupDayRows,
-  pickupLeadHour,
-  pickupTimeRows,
-  visitText,
+  codeKey,
   MODAL_BODY,
   applyLabel,
-  codeKey,
+  formatDate,
+  pickupDayRows,
+  pickupTimeRows,
+  pickupLeadHour,
+  visitText,
   C,
-  PICK_HEADER,
 } from "./GearUtil";
 
-export type GearModalMode = "PICKUP" | "AGREE";
-
-export default function GearApplyModal({ param, pgmId, onClose, headerAction, outParam }: ModalComp) {
-  const mode: GearModalMode = param?.["MODE"];
-  if (mode === "PICKUP")
-    return (
-      <PickupBody r={param["ROW"]} pgmId={pgmId} headerAction={headerAction} onClose={onClose} outParam={outParam} />
-    );
-  if (mode === "AGREE") return <AgreeBody param={param} />;
-  return null;
-}
+const PICK_HEADER: TableHeaderType[] = [
+  { key: "CODE_NAME", value: "", w: "11rem" },
+];
 
 /* ===== 방문 예약 · 예약 변경 ===== */
 
-function PickupBody({
-  r,
+export default function GearVisitInsert({
+  param,
   pgmId,
   headerAction,
   onClose,
   outParam,
-}: Pick<ModalComp, "pgmId" | "headerAction" | "onClose" | "outParam"> & { r: TableRow }) {
+}: ModalComp) {
+  const r: TableRow = param["ROW"];
   const changing = !!r["VISIT_DATE"];
   const [slots, setSlots] = useState<TableRow[]>([]);
   const [date, setDate] = useState("");
@@ -51,6 +40,10 @@ function PickupBody({
     searchSlots();
   }, [pgmId]);
 
+  useEffect(() => {
+    if (headerAction?.type === "저장") saveClick();
+  }, [headerAction?.type]);
+
   async function searchSlots() {
     const res = await getApi<Record<number, TableRow[]>>({
       baseUrl: "INFRA",
@@ -60,21 +53,25 @@ function PickupBody({
     });
     const list = (res.ok && res.data?.[0]) || [];
     const old = formatDate(r["VISIT_DATE"]).replace(/\D/g, "");
-    const d = list.some((s) => s["VISIT_DATE"] === old) ? old : list[0]?.["VISIT_DATE"] || "";
+    const d = list.some((s) => s["VISIT_DATE"] === old)
+      ? old
+      : list[0]?.["VISIT_DATE"] || "";
     const ts = pickupTimeRows(list, d);
     setSlots(list);
     setDate(d);
-    setTime(ts.some((t) => t["CODE_CODE"] === r["VISIT_TIME"]) ? r["VISIT_TIME"] : ts[0]?.["CODE_CODE"] || "");
+    setTime(
+      ts.some((t) => t["CODE_CODE"] === r["VISIT_TIME"])
+        ? r["VISIT_TIME"]
+        : ts[0]?.["CODE_CODE"] || "",
+    );
   }
-
-  useEffect(() => {
-    if (headerAction?.type === "저장") saveClick();
-  }, [headerAction?.type]);
 
   function pickDay(d: string) {
     const ts = pickupTimeRows(slots, d);
     setDate(d);
-    setTime((p) => (ts.some((t) => t["CODE_CODE"] === p) ? p : ts[0]?.["CODE_CODE"] || ""));
+    setTime((p) =>
+      ts.some((t) => t["CODE_CODE"] === p) ? p : ts[0]?.["CODE_CODE"] || "",
+    );
   }
 
   async function saveClick() {
@@ -104,7 +101,9 @@ function PickupBody({
 
   return (
     <div className={MODAL_BODY}>
-      <span className={C.title}>{changing ? "방문 예약을 변경하시겠습니까?" : "방문 일시를 선택하세요."}</span>
+      <span className={C.title}>
+        {changing ? "방문 예약을 변경하시겠습니까?" : "방문 일시를 선택하세요."}
+      </span>
       <span className={C.sub}>{applyLabel(r)}</span>
       <div className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
         <div className="mainInput w-full">
@@ -135,21 +134,9 @@ function PickupBody({
         </div>
       </div>
       <span className={C.note}>
-        {changing && `지금 예약 ${visitText(r)} · `}방문 {leadHour}시간 전까지 변경할 수 있습니다.
+        {changing && `지금 예약 ${visitText(r)} · `}방문 {leadHour}시간 전까지
+        변경할 수 있습니다.
       </span>
-    </div>
-  );
-}
-
-/* ===== 동의서 ===== */
-
-function AgreeBody({ param }: { param: TableRow }) {
-  const user = useSelector((state: RootState) => state.user.userInfo);
-  const sizes: Record<string, string> = param["SIZES"] || {};
-  return (
-    <div className={MODAL_BODY}>
-      <span className={C.sub}>{param["LABEL"]}</span>
-      <GearAgreeDoc user={user} date={param["DATE"]} sizeOf={(code) => sizes[code] || ""} />
     </div>
   );
 }

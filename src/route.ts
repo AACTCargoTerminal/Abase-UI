@@ -3,6 +3,7 @@
 import React from "react";
 import type { BtnType, DefComp, DefInfraComp, ModalComp } from "./Util/Type";
 import { Btn } from "./comp/Btn";
+import type { ModalCust2Size } from "./comp/Common";
 export const ROUTE_IMPORTERS = {
   MSG060: () => import("./screens/cimp/CimpManagement"),
   MSG040: () => import("./screens/cimp/Fwb16"),
@@ -107,8 +108,8 @@ export const MODAL_ROUTE_IMPORTERS = {
   WORK_HR_DETAIL: () => import("./infraScreens/work/WorkHrDetail"),
   GEAR_APPLY_INS: () => import("./infraScreens/gear/GearApplyInsert"),
   GEAR_APPLY_VIEW: () => import("./infraScreens/gear/GearApplyInsert"),
-  GEAR_APPLY_MODAL: () => import("./infraScreens/gear/GearApplyModal"),
-  GEAR_APPLY_AGREE: () => import("./infraScreens/gear/GearApplyModal"),
+  GEAR_VISIT_INS: () => import("./infraScreens/gear/GearVisitInsert"),
+  GEAR_APPLY_AGREE: () => import("./infraScreens/gear/GearApplyAgree"),
 } as const;
 
 export type ModalRouteKey = keyof typeof MODAL_ROUTE_IMPORTERS;
@@ -144,7 +145,7 @@ export const MODAL_ROUTE_MAP: Record<
   WORK_HR_DETAIL: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_DETAIL),
   GEAR_APPLY_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_INS),
   GEAR_APPLY_VIEW: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_VIEW),
-  GEAR_APPLY_MODAL: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_MODAL),
+  GEAR_VISIT_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_VISIT_INS),
   GEAR_APPLY_AGREE: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_AGREE),
 };
 
@@ -224,15 +225,16 @@ export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
     { type: "SAVE", txt: "저장", actionType: "MODAL" },
     { type: "DELETE", txt: "휴무취소", actionType: "MODAL" },
   ],
-  GEAR_APPLY_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_APPLY_INS: [{ type: "SAVE", txt: "신청", actionType: "MODAL" }],
   GEAR_APPLY_VIEW: [],
-  GEAR_APPLY_MODAL: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_VISIT_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
   GEAR_APPLY_AGREE: [],
 };
 
+// { cust2: 크기 }는 ModalCust2로 띄움
 export const MODAL_SIZE_MAP: Record<
   ModalRouteKey,
-  "sm" | "md" | "lg" | "xl" | "full"
+  "sm" | "md" | "lg" | "xl" | "full" | { cust2: ModalCust2Size }
 > = {
   CMCUS0030: "lg",
   EXPORT_P010: "lg",
@@ -259,8 +261,8 @@ export const MODAL_SIZE_MAP: Record<
   WORK_HR_CAPS_SEARCH: "md",
   WORK_NT_INS: "md",
   WORK_HR_DETAIL: "full",
-  GEAR_APPLY_INS: "lg",
-  GEAR_APPLY_VIEW: "lg",
-  GEAR_APPLY_MODAL: "sm",
-  GEAR_APPLY_AGREE: "lg",
+  GEAR_APPLY_INS: { cust2: "lg" },
+  GEAR_APPLY_VIEW: { cust2: "lg" },
+  GEAR_VISIT_INS: { cust2: "sm" },
+  GEAR_APPLY_AGREE: { cust2: "lg" },
 };
