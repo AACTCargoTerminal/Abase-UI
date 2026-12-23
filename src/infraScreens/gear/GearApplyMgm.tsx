@@ -24,6 +24,7 @@ import {
   PiTShirtLight,
 } from "react-icons/pi";
 import { Badge } from "../../comp/Badge";
+import { GearReturnCancelModal } from "./GearReturnInsert";
 import { EmptyBox } from "../../comp/Box";
 import { ListBox, ListItem, ListTable } from "../../comp/List";
 import GearApplyDetail, {
@@ -95,6 +96,10 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
       changes: SizeChange[];
     } | null>(null);
     const [cancelConfirm, setCancelConfirm] = useState<TableRow | null>(null);
+    const [returnMine, setReturnMine] = useState<TableRow | null>(null);
+    const [returnItems, setReturnItems] = useState<TableRow[]>([]);
+    const [returnTargets, setReturnTargets] = useState<TableRow[]>([]);
+    const [returnCancel, setReturnCancel] = useState<TableRow | null>(null);
 
     const rootRef = useRef<HTMLDivElement>(null);
     const pickupRetry = useRef("");
@@ -103,6 +108,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
 
     useEffect(() => {
       searchSizes();
+      searchReturn();
     }, [pgmId]);
 
     useEffect(() => {
@@ -118,6 +124,42 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
         pgmId: pgmId,
       });
       setItemSizes((res.ok && res.data?.[0]) || []);
+    }
+
+    async function searchReturn() {
+      const [mine, dept] = await Promise.all([
+        getApi<Record<number, TableRow[]>>({
+          baseUrl: "INFRA",
+          method: "GET",
+          url: `/gear/getGearDeductM010_001?targetUserId=`,
+          pgmId: pgmId,
+        }),
+        getApi<Record<number, TableRow[]>>({
+          baseUrl: "INFRA",
+          method: "GET",
+          url: `/gear/getGearDeductM010_002`,
+          pgmId: pgmId,
+        }),
+      ]);
+      const me = (mine.ok && mine.data?.[0]?.[0]) || null;
+      setReturnItems((mine.ok && mine.data?.[1]) || []);
+      setReturnMine(me?.["RETURN_STATUS"] === "APPLY" ? me : null);
+      if (me?.["CAN_RETURN_YN"] !== "Y") {
+        setReturnTargets([]);
+        return;
+      }
+      setReturnTargets([
+        {
+          CODE_CODE: me["USER_ID"],
+          CODE_NAME: `${me["USER_NAME"]} (본인)`,
+        },
+        ...((dept.ok && dept.data?.[0]) || [])
+          .filter((r) => r["RETURN_STATUS"] !== "RETURNED")
+          .map((r) => ({
+            CODE_CODE: r["USER_ID"],
+            CODE_NAME: `${r["USER_NAME"]} (${r["USER_ID"]})`,
+          })),
+      ]);
     }
 
     const searchClick = useCallback(async () => {
@@ -155,6 +197,7 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             setSelSid(String(payload["NEW_SID"]));
           }
           if (payload?.["SAVE"]) searchClick();
+          if (payload?.["SAVE"] || payload?.["RETURN"]) searchReturn();
         },
       }),
       [searchClick],
@@ -206,6 +249,22 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             id: "GEAR_APPLY_INS",
             name: "피복 신청",
             param: { DEVICE_TYPE: deviceType },
+          },
+        ],
+      });
+    }
+
+    function returnClick() {
+      openModal({
+        array: [
+          {
+            id: "GEAR_RETURN_INS",
+            name: "퇴사 반납",
+            param: {
+              TARGETS: returnTargets,
+              ITEM_SIZES: itemSizes,
+              DEVICE_TYPE: deviceType,
+            },
           },
         ],
       });
@@ -515,6 +574,66 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
                 "break-keep text-slate-700",
               )}
               style={{ fontSize: FONT }}>
+              {returnTargets.length > 0 && (
+                <div
+                  className={cx(
+                    CARD,
+                    "flex items-center justify-between gap-3 px-4 py-3",
+                  )}>
+                  <span className={ROW_TEXT}>
+                    <span className={cx(C.title, "text-[1.15em]")}>
+                      퇴사 반납
+                    </span>
+                    <span className={cx(C.sub, "text-[1.05em]")}>
+                      받은 피복을 반납할 날짜를 예약해 주세요
+                    </span>
+                  </span>
+                  <BtnCust
+                    txt="반납 신청"
+                    type="SAVE"
+                    deviceType={deviceType}
+                    onClick={() => returnClick()}
+                  />
+                </div>
+              )}
+              {returnMine && (
+                <div
+                  className={cx(
+                    CARD,
+                    "flex items-center justify-between gap-3 px-4 py-3",
+                  )}>
+                  <span className={ROW_TEXT}>
+                    <span className={cx(C.title, "text-[1.15em]")}>
+                      퇴사 반납 예약 중
+                    </span>
+                    <span className={cx(C.bigNum, "text-blue-600")}>
+                      {visitText(returnMine)} 방문
+                    </span>
+                  </span>
+                  <div className="flex shrink-0 gap-1.5">
+                    {returnMine["CHANGE_VISIT_YN"] === "Y" && (
+                      <BtnCust
+                        txt="예약 변경"
+                        type="NONE"
+                        deviceType={deviceType}
+                        onClick={() =>
+                          pickupClick({
+                            ...returnMine,
+                            GEAR_APPLY_SID: returnMine["RETURN_APPLY_SID"],
+                            APPLY_TYPE_NAME: "퇴사 반납",
+                          })
+                        }
+                      />
+                    )}
+                    <BtnCust
+                      txt="예약 취소"
+                      type="DELETE"
+                      deviceType={deviceType}
+                      onClick={() => setReturnCancel(returnMine)}
+                    />
+                  </div>
+                </div>
+              )}
               {allGrid.length > 0 && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -644,6 +763,15 @@ const GearApplyMgm = forwardRef<PageHandle, DefInfraComp>(
             </div>
           </CommonContainer>
 
+          <GearReturnCancelModal
+            r={returnCancel}
+            rows={returnItems}
+            itemSizes={itemSizes}
+            pgmId={pgmId}
+            deviceType={deviceType}
+            onClose={() => setReturnCancel(null)}
+            onSaved={() => searchReturn()}
+          />
           <ModalCust2
             open={!!regularFile}
             title="정기 일괄 신청"

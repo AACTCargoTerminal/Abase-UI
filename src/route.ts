@@ -110,6 +110,7 @@ export const MODAL_ROUTE_IMPORTERS = {
   GEAR_APPLY_VIEW: () => import("./infraScreens/gear/GearApplyInsert"),
   GEAR_VISIT_INS: () => import("./infraScreens/gear/GearVisitInsert"),
   GEAR_APPLY_AGREE: () => import("./infraScreens/gear/GearApplyAgree"),
+  GEAR_RETURN_INS: () => import("./infraScreens/gear/GearReturnInsert"),
 } as const;
 
 export type ModalRouteKey = keyof typeof MODAL_ROUTE_IMPORTERS;
@@ -147,6 +148,7 @@ export const MODAL_ROUTE_MAP: Record<
   GEAR_APPLY_VIEW: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_VIEW),
   GEAR_VISIT_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_VISIT_INS),
   GEAR_APPLY_AGREE: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_AGREE),
+  GEAR_RETURN_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_RETURN_INS),
 };
 
 export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
@@ -229,6 +231,7 @@ export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
   GEAR_APPLY_VIEW: [],
   GEAR_VISIT_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
   GEAR_APPLY_AGREE: [],
+  GEAR_RETURN_INS: [{ type: "SAVE", txt: "반납 예약", actionType: "MODAL" }],
 };
 
 // { cust2: 크기 }는 ModalCust2로 띄움
@@ -265,4 +268,5 @@ export const MODAL_SIZE_MAP: Record<
   GEAR_APPLY_VIEW: { cust2: "lg" },
   GEAR_VISIT_INS: { cust2: "sm" },
   GEAR_APPLY_AGREE: { cust2: "lg" },
+  GEAR_RETURN_INS: { cust2: "lg" },
 };
