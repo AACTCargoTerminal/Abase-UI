@@ -28,7 +28,7 @@ const InfraMobileMenu = ({
       baseUrl: "AUTH",
       method: "GET",
       url: `/user/logout`,
-      pgmId: "",
+      pgmId: "pgmId",
     });
 
     if (res.ok) {
