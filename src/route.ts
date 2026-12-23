@@ -46,6 +46,7 @@ export const ROUTE_INFRA_IMPORTERS = {
   APPR020: () => import("./infraScreens/appr/ApprView"),
   WORK060: () => import("./infraScreens/work/WorkNightMgm"),
   WORK070: () => import("./infraScreens/work/WorkNightAdm"),
+  GEAR010: () => import("./infraScreens/gear/GearApplyMgm"),
 } as const;
 
 export type RouteInfraKey = keyof typeof ROUTE_INFRA_IMPORTERS;
@@ -75,6 +76,7 @@ export const INFRA_ROUTE_MAP: Record<
   APPR020: React.lazy(ROUTE_INFRA_IMPORTERS.APPR020), //IFAPR0020,/infraScreens/appr/,APPRVIEW,결재 관리,MDI
   WORK060: React.lazy(ROUTE_INFRA_IMPORTERS.WORK060),
   WORK070: React.lazy(ROUTE_INFRA_IMPORTERS.WORK070),
+  GEAR010: React.lazy(ROUTE_INFRA_IMPORTERS.GEAR010), //IFGEAR0010,/infraScreens/gear/,GEARAPPLYMGM,피복 신청 (직원),Mobile&Web
 };
 
 export const MODAL_ROUTE_IMPORTERS = {
@@ -99,10 +101,14 @@ export const MODAL_ROUTE_IMPORTERS = {
   USERRESMGM: () => import("./infraScreens/sys/UserResourceMgm"),
   WORK_TIME_INS: () => import("./infraScreens/work/WorkTimeInsert"),
   WORK_HR_REQ_DENY: () => import("./infraScreens/work/WorkHrReqDeny"),
-  WORK_TIME_ADM_INS: () => import("./infraScreens/work/WorkTimeAdmInsert"),
   WORK_HR_CAPS: () => import("./infraScreens/work/WorkHrCaps"),
   WORK_HR_CAPS_SEARCH: () => import("./infraScreens/work/WorkHrCapsSearch"),
   WORK_NT_INS: () => import("./infraScreens/work/WorkNightInsert"),
+  WORK_HR_DETAIL: () => import("./infraScreens/work/WorkHrDetail"),
+  GEAR_APPLY_INS: () => import("./infraScreens/gear/GearApplyInsert"),
+  GEAR_APPLY_VIEW: () => import("./infraScreens/gear/GearApplyInsert"),
+  GEAR_APPLY_MODAL: () => import("./infraScreens/gear/GearApplyModal"),
+  GEAR_APPLY_AGREE: () => import("./infraScreens/gear/GearApplyModal"),
 } as const;
 
 export type ModalRouteKey = keyof typeof MODAL_ROUTE_IMPORTERS;
@@ -132,10 +138,14 @@ export const MODAL_ROUTE_MAP: Record<
   USERRESMGM: React.lazy(MODAL_ROUTE_IMPORTERS.USERRESMGM),
   WORK_TIME_INS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_TIME_INS),
   WORK_HR_REQ_DENY: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_REQ_DENY),
-  WORK_TIME_ADM_INS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_TIME_ADM_INS),
   WORK_HR_CAPS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_CAPS),
   WORK_HR_CAPS_SEARCH: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_CAPS_SEARCH),
   WORK_NT_INS: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_NT_INS),
+  WORK_HR_DETAIL: React.lazy(MODAL_ROUTE_IMPORTERS.WORK_HR_DETAIL),
+  GEAR_APPLY_INS: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_INS),
+  GEAR_APPLY_VIEW: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_VIEW),
+  GEAR_APPLY_MODAL: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_MODAL),
+  GEAR_APPLY_AGREE: React.lazy(MODAL_ROUTE_IMPORTERS.GEAR_APPLY_AGREE),
 };
 
 export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
@@ -204,13 +214,20 @@ export const MODAL_BTN_MAP: Record<ModalRouteKey, BtnType[]> = {
   ],
   WORK_TIME_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
   WORK_HR_REQ_DENY: [{ type: "SAVE", txt: "저장", actionType: "ALL" }],
-  WORK_TIME_ADM_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
   WORK_HR_CAPS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
   WORK_HR_CAPS_SEARCH: [],
   WORK_NT_INS: [
     { type: "SAVE", txt: "저장", actionType: "MODAL" },
     { type: "NONE", txt: "등본제출", actionType: "MODAL" },
   ],
+  WORK_HR_DETAIL: [
+    { type: "SAVE", txt: "저장", actionType: "MODAL" },
+    { type: "DELETE", txt: "휴무취소", actionType: "MODAL" },
+  ],
+  GEAR_APPLY_INS: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_APPLY_VIEW: [],
+  GEAR_APPLY_MODAL: [{ type: "SAVE", txt: "저장", actionType: "MODAL" }],
+  GEAR_APPLY_AGREE: [],
 };
 
 export const MODAL_SIZE_MAP: Record<
@@ -238,8 +255,12 @@ export const MODAL_SIZE_MAP: Record<
   USERRESMGM: "lg",
   WORK_TIME_INS: "md",
   WORK_HR_REQ_DENY: "md",
-  WORK_TIME_ADM_INS: "md",
   WORK_HR_CAPS: "md",
   WORK_HR_CAPS_SEARCH: "md",
   WORK_NT_INS: "md",
+  WORK_HR_DETAIL: "full",
+  GEAR_APPLY_INS: "lg",
+  GEAR_APPLY_VIEW: "lg",
+  GEAR_APPLY_MODAL: "sm",
+  GEAR_APPLY_AGREE: "lg",
 };

@@ -26,7 +26,7 @@ import {
 } from "../../comp/DropDown";
 import { commonHeader2 } from "../../Util/Header";
 import dayjs from "dayjs";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 import { TableCust2 } from "../../comp/Table";
 import { setTimeExcelFile } from "./WorkUtil";
 
@@ -767,7 +767,6 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
       }
     }, []);
 
-
     return (
       <div className="px-[1%] flex flex-col gap-3">
         <div className="grid grid-cols-[0.49fr_0.25fr_0.25fr] gap-5">
@@ -809,22 +808,32 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
                 />
               </div>
               <div className="mainInput">
-                <Btn txt="조회" type="SEARCH" onClick={() => searchClick()} />
+                <BtnCust
+                  txt="조회"
+                  type="SEARCH"
+                  onClick={() => searchClick()}
+                />
               </div>
               <div className="mainInput">
-                <Btn txt="메뉴얼" type="PRINT" onClick={() => { manualDown() }} />
+                <BtnCust
+                  txt="메뉴얼"
+                  type="PRINT"
+                  onClick={() => {
+                    manualDown();
+                  }}
+                />
               </div>
               {hrpatSelect?.["VALUE2_NUMBER"] > 0 && (
                 <>
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="양식다운"
                       type="EXCEL"
                       onClick={() => getExcel()}
                     />
                   </div>
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="일괄업로드"
                       type="SAVE"
                       onClick={() => {
@@ -955,7 +964,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
               <div className="p-[1%] grid grid-cols-[100px_100px] gap-3">
                 {postnSelect?.["VALUE3_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="확정"
                       type="NONE"
                       onClick={() => {
@@ -966,7 +975,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
                 )}
                 {(hrpatSelect?.["VALUE1_NUMBER"] || 0) === 0 && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="일괄 재처리"
                       type="SAVE"
                       onClick={() => {
@@ -1024,7 +1033,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
               <div className="p-[1%] grid grid-cols-[100px] gap-3">
                 {postnSelect?.["VALUE3_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="확정"
                       type="NONE"
                       onClick={() => {
@@ -1050,7 +1059,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
               <div className="p-[1%] grid grid-cols-[100px_100px] gap-3">
                 {postnSelect?.["VALUE3_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="확정"
                       type="NONE"
                       onClick={() => {
@@ -1061,7 +1070,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
                 )}
                 {postnSelect?.["VALUE3_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="삭제"
                       type="DELETE"
                       onClick={() => {
@@ -1097,7 +1106,7 @@ const WorkTimeAdm = forwardRef<PageHandle, DefInfraComp>(
               <div className="p-[1%] grid grid-cols-[100px] gap-3">
                 {postnSelect?.["VALUE3_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="삭제"
                       type="DELETE"
                       onClick={() => {

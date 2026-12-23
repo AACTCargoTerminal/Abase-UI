@@ -188,7 +188,9 @@ export const CommonInput = React.memo(
       prev.id === next.id &&
       prev.value === next.value &&
       prev.label === next.label &&
-      prev.onChange === next.onChange
+      prev.onChange === next.onChange &&
+      prev.backColor === next.backColor &&
+      prev.read === next.read
     );
   },
 );
@@ -737,12 +739,10 @@ export function TimeInput({
           readOnly={read}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              const m = moment(displayValue, type, true);
+              e.preventDefault();
+              e.stopPropagation();
 
-              if (!m.isValid()) {
-                return;
-              }
-              onChange?.(m.format(baseFormat));
+              e.currentTarget.blur();
             }
           }}
           onFocus={() => {

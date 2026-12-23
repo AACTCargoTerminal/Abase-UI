@@ -10,7 +10,7 @@ import {
 } from "../../route";
 import type { BtnType, DeviceType, TableRow } from "../../Util/Type";
 import { useEffect, useRef, useState } from "react";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 
 function isRouteKey(k: string): k is ModalRouteKey {
   return k in MODAL_ROUTE_MAP;
@@ -70,7 +70,7 @@ export default function Modal({
         btnArray?.[selectNod] !== undefined
           ? {
               [selectNod]: btnArray?.[selectNod].map((item) => (
-                <Btn
+                <BtnCust
                   onClick={() => {
                     item.onClick?.();
                     if (

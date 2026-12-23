@@ -12,7 +12,7 @@ import { getApi, getClass, sendErr, sendLoading } from "../../Util/Util";
 import { CommonContainer, CommonTab } from "../../comp/Container";
 import { CommonDropDown, CommonMonthDatePicker } from "../../comp/DropDown";
 import { commonHeader2 } from "../../Util/Header";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 import { CommonInput } from "../../comp/Input";
 import dayjs from "dayjs";
 import { TableCust2 } from "../../comp/Table";
@@ -231,7 +231,7 @@ const WorkNightAdm = forwardRef<PageHandle, DefInfraComp>(
                 />
               </div>
               <div className="mainInput">
-                <Btn
+                <BtnCust
                   txt="조회"
                   type="SEARCH"
                   onClick={() => {
@@ -279,7 +279,7 @@ const WorkNightAdm = forwardRef<PageHandle, DefInfraComp>(
               <div className="flex items-center px-[1%]">
                 <div className="mainInput">
                   {" "}
-                  <Btn
+                  <BtnCust
                     txt="확정"
                     type="SAVE"
                     onClick={() => {

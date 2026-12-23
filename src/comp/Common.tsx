@@ -34,7 +34,7 @@ import {
   setConfirmListener,
   type ConfirmOptions,
 } from "../confirmService";
-import { Btn } from "./Btn";
+import { Btn, BtnCust } from "./Btn";
 import { getScrollParent } from "./DropDown";
 import { setSignListener, type SignOptions } from "../signService";
 import { getApi, sendErr } from "../Util/Util";
@@ -232,7 +232,7 @@ export function ConfirmIO() {
           className={`flex w-full ${
             state.no ? "justify-between" : "justify-end"
           } items-center`}>
-          <Btn
+          <BtnCust
             type="SAVE"
             txt="OK"
             onClick={() => {
@@ -240,7 +240,7 @@ export function ConfirmIO() {
             }}
           />
           {state.no && (
-            <Btn
+            <BtnCust
               type="DELETE"
               txt="CANCEL"
               onClick={() => {
@@ -1297,15 +1297,19 @@ export function ModalCust({
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" />
       {/* 패널 */}
       <div
-        className={`relative w-full ${sizeClass[size]} mx-4 rounded-xl bg-white shadow-xl
-                    animate-[fadeIn_.50s_ease]`}
+        className={`relative w-full ${sizeClass[size]}
+    mx-4 rounded-xl bg-white shadow-xl
+    animate-[fadeIn_.50s_ease]
+    flex flex-col max-h-[85dvh] overflow-hidden`}
         ref={panelRef}
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
         style={{ backgroundColor: backColor }}>
         {/* 헤더 */}
         <div
-          className={`flex items-center justify-between px-4 ${deviceType === "PC" ? "py-3" : "py-1"} bg-gray-300 rounded-t-lg`}>
+          className={`flex items-center justify-between px-4
+    ${deviceType === "PC" ? "py-3" : "py-1"}
+    bg-gray-300 rounded-t-lg shrink-0`}>
           <h2 className="flex items-center pl-2 iconSize font-bold">
             {selectNod !== undefined && selectNod !== 0 && (
               <div
@@ -1351,7 +1355,7 @@ export function ModalCust({
           </div>
         </div>
         {/* 바디 */}
-        <div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="relative">
             {pages.map((p, idx) => {
               const isActive =
@@ -1370,17 +1374,6 @@ export function ModalCust({
                 </div>
               );
             })}
-            {/* {selectNod !== undefined ? (
-              <div
-                key={selectNod}
-                className={`
-                ${animateIn ? "animate-[r2l_.50s_ease-out]" : ""}
-              `}>
-                {renderedPage}
-              </div>
-            ) : (
-              renderedPage
-            )} */}
           </div>
         </div>
       </div>
@@ -1500,6 +1493,680 @@ export function Divider({ align }: { align: "Horizen" | "Verticle" }) {
           : "w-[2px] min-h-max border border-gray-300 rounded-md mx-[0.5%]"
       }`}>
       {align === "Verticle" && <span>&nbsp;</span>}
+    </div>
+  );
+}
+
+type CalendarTimeType = {
+  date: string;
+  changeDate: (date: string) => void;
+  format?: string;
+  inputFormat?: string;
+};
+
+type TimeUnit = "hour" | "minute" | "second";
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+
+const MINUTES = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, "0"),
+);
+
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+
+const TIME_SELECT_CLASS = `
+  w-[65px] h-[32px]
+  border border-gray-300 rounded-md
+  bg-white text-center cursor-pointer
+  outline-none focus:border-blue-500
+`;
+
+export function CalendarTime({
+  date,
+  changeDate,
+  format = "YYYYMMDD",
+  inputFormat = format,
+}: CalendarTimeType) {
+  // 포맷에서 리터럴 문자열 제외
+  const formatToken = format.replace(/\[[^\]]*\]|\\./g, "");
+
+  const isDay = formatToken.includes("D");
+  const isHour = formatToken.includes("H");
+  const isMinute = formatToken.includes("m");
+  const isSecond = formatToken.includes("s");
+
+  const isDateTime = isHour || isMinute || isSecond;
+  const isMonthOnly = !isDay && !isDateTime;
+
+  const monOrder: MonType[] = isMonthOnly
+    ? ["MONTH", "YEAR"]
+    : ["DAY", "MONTH", "YEAR"];
+
+  // 날짜 초기값
+  const getOriginDate = useCallback(() => {
+    const parsed = moment(date, inputFormat, true);
+
+    return parsed.isValid() ? parsed : moment().startOf("day");
+  }, [date, inputFormat]);
+
+  // 실제 선택한 날짜 및 시간
+  const [originDate, setOriginDate] = useState(getOriginDate);
+
+  // 현재 달력에 표시되는 년월
+  const [viewDate, setViewDate] = useState(getOriginDate);
+
+  const [calOpen, setCalOpen] = useState(false);
+
+  const [monOpen, setMonOpen] = useState<MonType>(
+    isMonthOnly ? "MONTH" : "DAY",
+  );
+
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+
+  const [pos, setPos] = useState({
+    x: 0,
+    y: 0,
+  });
+
+  const [dropDir, setDropDir] = useState<"top" | "bottom">("bottom");
+
+  // 팝업 위치 계산
+  const calc = useCallback(() => {
+    const anchor = anchorRef.current;
+    const popup = popupRef.current;
+
+    if (!anchor || !popup) return;
+
+    const rect = anchor.getBoundingClientRect();
+
+    const POP_W = popup.offsetWidth;
+    const POP_H = popup.offsetHeight;
+    const GAP = 5;
+
+    const clamp = (v: number, min: number, max: number) =>
+      Math.max(min, Math.min(max, v));
+
+    // 좌우 위치
+    let left =
+      rect.left + POP_W + GAP > window.innerWidth
+        ? rect.right - POP_W
+        : rect.left;
+
+    // 상하 위치
+    const dir: "top" | "bottom" =
+      rect.bottom + POP_H + GAP > window.innerHeight ? "top" : "bottom";
+
+    let top = dir === "top" ? rect.top - POP_H - GAP : rect.bottom + GAP;
+
+    left = clamp(left, GAP, window.innerWidth - POP_W - GAP);
+
+    top = clamp(top, GAP, window.innerHeight - POP_H - GAP);
+
+    setDropDir(dir);
+    setPos({ x: top, y: left });
+  }, []);
+
+  // 팝업이 열린 경우 위치 계산
+  useLayoutEffect(() => {
+    if (calOpen) {
+      calc();
+    }
+  }, [calOpen, format, calc]);
+
+  // 외부에서 date 또는 format 변경
+  useEffect(() => {
+    const value = getOriginDate();
+
+    setOriginDate(value);
+    setViewDate(value.clone());
+    setMonOpen(isMonthOnly ? "MONTH" : "DAY");
+  }, [getOriginDate, isMonthOnly, format]);
+
+  // 외부 클릭 및 스크롤 감지
+  useEffect(() => {
+    if (!calOpen) return;
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+
+      if (anchorRef.current?.contains(target)) return;
+      if (popupRef.current?.contains(target)) return;
+
+      setCalOpen(false);
+    };
+
+    const onScroll = (e: Event) => {
+      // 팝업 내부에서 발생하는 스크롤은 제외
+      if (e.target instanceof Node && popupRef.current?.contains(e.target)) {
+        return;
+      }
+
+      setCalOpen(false);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCalOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+
+    document.addEventListener("keydown", onKeyDown);
+
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", calc);
+
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+
+      document.removeEventListener("keydown", onKeyDown);
+
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", calc);
+    };
+  }, [calOpen, calc]);
+
+  // 팝업 열기 및 닫기
+  const openCalendar = () => {
+    if (calOpen) {
+      setCalOpen(false);
+      return;
+    }
+
+    const value = getOriginDate();
+
+    setOriginDate(value);
+    setViewDate(value.clone());
+    setMonOpen(isMonthOnly ? "MONTH" : "DAY");
+
+    setCalOpen(true);
+  };
+
+  // 날짜 데이터 생성
+  const firstDay = viewDate.clone().startOf("month");
+
+  const startDay = firstDay.clone().subtract(firstDay.day(), "days");
+
+  // 이전 달과 다음 달을 포함하여 42칸 고정
+  const calData = Array.from({ length: 42 }, (_, i) => {
+    const value = startDay.clone().add(i, "days");
+
+    return {
+      value,
+      day: value.date(),
+      type: value.day(),
+      visible: value.isSame(viewDate, "month"),
+    };
+  });
+
+  // 년도 선택 데이터
+  const yearData = Array.from({ length: 9 }, (_, i) => viewDate.year() - 4 + i);
+
+  // 최종 날짜 반환
+  const confirmDate = (value: moment.Moment) => {
+    changeDate(value.format(inputFormat));
+    setCalOpen(false);
+  };
+
+  // 좌우 화살표 이동
+  const moveDate = (direction: number) => {
+    setViewDate((prev) => {
+      const next = prev.clone();
+
+      switch (monOpen) {
+        case "YEAR":
+          return next.add(direction * 9, "years");
+
+        case "MONTH":
+          return next.add(direction, "year");
+
+        default:
+          return next.add(direction, "month");
+      }
+    });
+  };
+
+  // 헤더 클릭 시 일 -> 월 -> 년 전환
+  const changeMode = () => {
+    setMonOpen((prev) => {
+      const index = monOrder.indexOf(prev);
+
+      return monOrder[(index + 1) % monOrder.length];
+    });
+  };
+
+  // 날짜 선택
+  const dayClick = (value: moment.Moment) => {
+    // 선택한 날짜에 기존 시간 유지
+    const next = value
+      .clone()
+      .hour(originDate.hour())
+      .minute(originDate.minute())
+      .second(originDate.second())
+      .millisecond(0);
+
+    setOriginDate(next);
+    setViewDate(next.clone());
+
+    // 시간 선택이 없는 경우 즉시 반환
+    if (!isDateTime) {
+      confirmDate(next);
+    }
+  };
+
+  // 월 선택
+  const monthClick = (month: number) => {
+    const next = viewDate.clone().month(month - 1);
+
+    if (isMonthOnly) {
+      confirmDate(next);
+    } else {
+      setViewDate(next);
+      setMonOpen("DAY");
+    }
+  };
+
+  // 년도 선택
+  const yearClick = (year: number) => {
+    setViewDate((prev) => prev.clone().year(year));
+    setMonOpen("MONTH");
+  };
+
+  // 시간 변경
+  const changeTime = (unit: TimeUnit, value: string) => {
+    setOriginDate((prev) => prev.clone().set(unit, Number(value)));
+  };
+
+  // 현재 날짜 및 시간 설정
+  const setCurrentDate = () => {
+    const now = moment();
+
+    setOriginDate(now);
+    setViewDate(now.clone());
+    setMonOpen("DAY");
+  };
+
+  // 시간 선택 목록
+  const timeItems: {
+    unit: TimeUnit;
+    format: string;
+    options: string[];
+    label: string;
+    visible: boolean;
+  }[] = [
+    {
+      unit: "hour",
+      format: "HH",
+      options: HOURS,
+      label: "시",
+      visible: isHour,
+    },
+    {
+      unit: "minute",
+      format: "mm",
+      options: MINUTES,
+      label: "분",
+      visible: isMinute,
+    },
+    {
+      unit: "second",
+      format: "ss",
+      options: MINUTES,
+      label: "초",
+      visible: isSecond,
+    },
+  ];
+
+  // 입력창 표시값
+  const parsedDate = moment(date, inputFormat, true);
+
+  const displayDate = parsedDate.isValid() ? parsedDate.format(format) : "";
+
+  return (
+    <div className="relative size-full" ref={anchorRef}>
+      {/* INPUT */}
+      <div className="flex h-full items-center justify-center">
+        <input
+          className="
+            w-full h-full text-center bg-white
+            rounded-md border border-gray-300 py-1
+            cursor-pointer
+            focus:outline-none focus:ring-2
+            focus:ring-blue-500
+          "
+          readOnly
+          value={displayDate}
+          aria-label="날짜 선택"
+          aria-expanded={calOpen}
+          onClick={(e) => {
+            e.stopPropagation();
+            openCalendar();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openCalendar();
+            }
+          }}
+        />
+      </div>
+
+      {/* CALENDAR POPUP */}
+      {calOpen &&
+        createPortal(
+          <div
+            ref={popupRef}
+            className={`
+              fixed w-[280px] bg-white
+              border rounded-md border-[#ECECEC]
+              shadow-md z-[9999]
+              overflow-y-auto
+              ${dropDir === "top" ? "origin-bottom" : "origin-top"}
+            `}
+            style={{
+              top: pos.x,
+              left: pos.y,
+              maxWidth: "calc(100vw - 10px)",
+              maxHeight: "calc(100vh - 10px)",
+            }}>
+            {/* 헤더 */}
+            <div
+              className="
+                grid grid-cols-5 h-[35px]
+                bg-[#1F1F2B] items-center
+                justify-items-center
+                rounded-t-md
+              ">
+              {/* 이전 */}
+              <button
+                type="button"
+                aria-label="이전"
+                className="
+                  cursor-pointer rounded-full
+                  hover:bg-[#FFFFFF20] p-1
+                "
+                onClick={() => moveDate(-1)}>
+                <IoIosArrowBack className="text-white font-semibold iconSize" />
+              </button>
+
+              {/* 제목 */}
+              <button
+                type="button"
+                className="
+                  px-3 rounded-xl h-full
+                  cursor-pointer hover:bg-[#FFFFFF20]
+                  col-span-3 flex items-center
+                  justify-center text-white
+                  contTitle font-semibold
+                "
+                onClick={changeMode}>
+                {monOpen === "YEAR"
+                  ? `${yearData[0]} - ${yearData[8]}`
+                  : monOpen === "MONTH"
+                    ? viewDate.format("YYYY년")
+                    : viewDate.format("YYYY년 MM월")}
+              </button>
+
+              {/* 다음 */}
+              <button
+                type="button"
+                aria-label="다음"
+                className="
+                  cursor-pointer rounded-full
+                  hover:bg-[#FFFFFF20] p-1
+                "
+                onClick={() => moveDate(1)}>
+                <IoIosArrowForward className="text-white font-semibold iconSize" />
+              </button>
+            </div>
+
+            {/* BODY */}
+            <div className="relative w-full h-[255px]">
+              {/* 일 선택 */}
+              <div
+                className={`
+                  absolute w-full origin-top
+                  transition-all duration-300 ease-in-out
+                  ${
+                    monOpen === "DAY"
+                      ? "scale-100 opacity-100 visible"
+                      : "scale-0 opacity-0 invisible pointer-events-none"
+                  }
+                `}>
+                {/* 요일 */}
+                <div
+                  className="
+                    grid grid-cols-7 h-[35px]
+                    items-center justify-items-center
+                  ">
+                  {WEEK.map((item, i) => (
+                    <div
+                      key={item}
+                      className={`
+                        text-sm font-semibold
+                        ${
+                          i === 0
+                            ? "text-red-500"
+                            : i === 6
+                              ? "text-blue-500"
+                              : "text-gray-700"
+                        }
+                      `}>
+                      {item}
+                    </div>
+                  ))}
+                </div>
+
+                {/* 날짜 */}
+                <div
+                  className="
+                    grid grid-cols-7
+                    items-center justify-items-center
+                  ">
+                  {calData.map((item) => (
+                    <div
+                      key={item.value.format("YYYYMMDD")}
+                      className="w-[75%] h-[35px]">
+                      <button
+                        type="button"
+                        className={`
+                          w-full cursor-pointer
+                          rounded-full text-center
+                          p-1 text-sm
+                          hover:bg-[#E5EBF5]
+                          ${
+                            !item.visible
+                              ? "text-gray-300"
+                              : item.type === 0
+                                ? "text-red-500"
+                                : item.type === 6
+                                  ? "text-blue-500"
+                                  : "text-gray-800"
+                          }
+                          ${
+                            originDate.isSame(item.value, "day")
+                              ? "bg-[#C5D3E8] font-semibold"
+                              : ""
+                          }
+                        `}
+                        onClick={() => dayClick(item.value)}>
+                        {item.day}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 월 선택 */}
+              <div
+                className={`
+                  absolute w-full origin-top bg-white
+                  transition-all duration-300 ease-in-out
+                  ${
+                    monOpen === "MONTH"
+                      ? "scale-100 opacity-100 visible"
+                      : "scale-0 opacity-0 invisible pointer-events-none"
+                  }
+                `}>
+                <div className="grid grid-cols-4">
+                  {MONTHS.map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      className={`
+                        w-full h-[85px]
+                        contTitle font-bold
+                        flex items-center justify-center
+                        rounded-md cursor-pointer
+                        hover:bg-[#F0F0F0]
+                        ${viewDate.month() + 1 === item ? "bg-[#C5D3E8]" : ""}
+                      `}
+                      onClick={() => monthClick(item)}>
+                      {item}월
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 년도 선택 */}
+              <div
+                className={`
+                  absolute w-full origin-top bg-white
+                  transition-all duration-300 ease-in-out
+                  ${
+                    monOpen === "YEAR"
+                      ? "scale-100 opacity-100 visible"
+                      : "scale-0 opacity-0 invisible pointer-events-none"
+                  }
+                `}>
+                <div className="grid grid-cols-3">
+                  {yearData.map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      className={`
+                        w-full h-[85px]
+                        contTitle font-bold
+                        flex items-center justify-center
+                        rounded-xl cursor-pointer
+                        hover:bg-[#F0F0F0]
+                        ${viewDate.year() === item ? "bg-[#C5D3E8]" : ""}
+                      `}
+                      onClick={() => yearClick(item)}>
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 시간 선택 영역 */}
+            {isDateTime && (
+              <div
+                className="
+                  border-t border-[#E5E7EB]
+                  bg-[#F8FAFC] p-3
+                  flex flex-col gap-3
+                  rounded-b-md
+                ">
+                {/* 시간 선택 제목 */}
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-[#1F2A44]">
+                    시간 설정
+                  </span>
+
+                  <span className="text-xs text-gray-500">
+                    {originDate.format("YYYY-MM-DD")}
+                  </span>
+                </div>
+
+                {/* 시 / 분 / 초 */}
+                <div className="flex items-center justify-center gap-2">
+                  {timeItems
+                    .filter((item) => item.visible)
+                    .map((item, index) => (
+                      <div key={item.unit} className="flex items-center gap-2">
+                        {index !== 0 && (
+                          <span className="font-semibold">:</span>
+                        )}
+
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-gray-500 text-center">
+                            {item.label}
+                          </span>
+
+                          <select
+                            aria-label={item.label}
+                            className={TIME_SELECT_CLASS}
+                            value={originDate.format(item.format)}
+                            onChange={(e) =>
+                              changeTime(item.unit, e.target.value)
+                            }>
+                            {item.options.map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+
+                {/* 선택한 날짜 및 시간 미리보기 */}
+                <div
+                  className="
+                    text-center text-sm font-semibold
+                    text-[#1F2A44]
+                  ">
+                  {originDate.format(format)}
+                </div>
+
+                {/* 하단 버튼 */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="
+                      flex-1 h-[32px] rounded-md
+                      border border-gray-300 bg-white
+                      text-sm hover:bg-gray-100
+                    "
+                    onClick={setCurrentDate}>
+                    현재
+                  </button>
+
+                  <button
+                    type="button"
+                    className="
+                      flex-1 h-[32px] rounded-md
+                      border border-gray-300 bg-white
+                      text-sm hover:bg-gray-100
+                    "
+                    onClick={() => setCalOpen(false)}>
+                    취소
+                  </button>
+
+                  <button
+                    type="button"
+                    className="
+                      flex-1 h-[32px] rounded-md
+                      bg-[#1F2A44] text-white
+                      text-sm font-semibold
+                      hover:bg-[#34476B]
+                    "
+                    onClick={() => confirmDate(originDate)}>
+                    확인
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

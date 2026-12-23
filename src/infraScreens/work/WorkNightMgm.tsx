@@ -17,7 +17,7 @@ import {
 import { CommonContainer } from "../../comp/Container";
 import { CommonMonthDatePicker } from "../../comp/DropDown";
 import dayjs from "dayjs";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 import { TableCust2 } from "../../comp/Table";
 import { getApi, openModal, sendErr, sendLoading } from "../../Util/Util";
 
@@ -30,6 +30,11 @@ const GRID1_HEADER: TableHeaderType[] = [
     sum: 0,
   },
   { key: "SEQ", value: "순번", w: "4rem" },
+  {
+    key: "DETAIL_STATUS_NAME",
+    value: "상태",
+    w: "7rem",
+  },
   {
     key: "CODE_NAME",
     value: "예정근무",
@@ -156,7 +161,7 @@ const WorkNightMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="조회"
                     type="SEARCH"
                     deviceType={deviceType}
@@ -166,7 +171,7 @@ const WorkNightMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="신청"
                     type="SAVE"
                     deviceType={deviceType}
@@ -192,7 +197,7 @@ const WorkNightMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="삭제"
                     type="DELETE"
                     deviceType={deviceType}
@@ -227,12 +232,12 @@ const WorkNightMgm = forwardRef<PageHandle, DefInfraComp>(
               var tmp = v;
 
               if (k === "USABLE_FLAG") {
-                if (v === "") {
-                  tmp = "미신청";
+                if (v === "Y") {
+                  tmp = "신청완료";
                 } else if (v === "N") {
                   tmp = "삭제처리";
                 } else {
-                  tmp = "신청완료";
+                  tmp = "미신청";
                 }
               }
               return tmp;
