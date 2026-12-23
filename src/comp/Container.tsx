@@ -36,7 +36,7 @@ export function CommonContainer({
       style={{ width: width || "100%", height: "100%" }}>
       {(childrenTitle || title) && (
         <div
-          className={`px-[1rem] py-[0.5rem] border border-gray-400 flex ${deviceType === "MOBILE" ? (childrenTitle ? "flex-col h-[4.5rem]" : "h-[2rem] items-center") : "h-[3rem] items-center"} rounded-t-md gap-2 ${
+          className={`px-[1rem] py-[0.5rem] border border-gray-400 flex ${deviceType === "MOBILE" ? (childrenTitle ? "flex-col min-h-[4.5rem]" : "h-[2rem] items-center") : "h-[3rem] items-center"} rounded-t-md gap-2 ${
             titleAlign === "NONE" ? "" : "justify-between"
           }`}
           style={{ backgroundColor: bgTitle || "transparent" }}>

@@ -142,7 +142,6 @@ export const TableCust = React.memo(
       selectedRowIndexRef.current = null;
       setOpenRows({});
       setDtAllOpen(false);
-      setChkAllOpen(false);
       setSort({});
     }, [body]);
 
@@ -1463,6 +1462,16 @@ export const TableCust2 = React.memo(
                           }
                         }),
                       );
+                      if (k === "CHK") {
+                        const prev = selectedRowIndexRef.current;
+                        if (v) {
+                          handleClick({ ...r, CHK: v }, idx);
+                        } else {
+                          if (prev === idx) {
+                            handleClick({ ...r, CHK: v }, idx);
+                          }
+                        }
+                      }
                     } else {
                       if (batch) {
                         setCopBody((prev) => {

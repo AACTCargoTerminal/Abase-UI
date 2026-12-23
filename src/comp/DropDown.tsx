@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { TableHeaderType, TableRow } from "../Util/Type";
+import type { TableHandle, TableHeaderType, TableRow } from "../Util/Type";
 import {
   IoIosArrowBack,
   IoIosArrowDown,
@@ -17,9 +17,9 @@ import {
   IoMdArrowDropright,
   IoMdClose,
 } from "react-icons/io";
-import { TableCust } from "./Table";
+import { TableCust, TableCust2 } from "./Table";
 import { FaCheckSquare } from "react-icons/fa";
-import { Calendar, Divider } from "./Common";
+import { Calendar, CalendarTime, Divider } from "./Common";
 import moment from "moment";
 import { getInt, setTableChange } from "../Util/Util";
 import { createPortal } from "react-dom";
@@ -354,7 +354,7 @@ export const CommonDropDown = React.memo(
         <div className="relative flex-1 h-full">
           <div
             ref={containerRef}
-            className={`w-full h-full flex items-center rounded-md px-3 py-1
+            className={`w-full h-full flex items-center rounded-md px-3 py-1 
                ${read ? "border-2 border-gray-400 bg-gray-100 focus:outline-none" : "border border-gray-300 bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500"}`}
             onClick={toggle}>
             <input
@@ -821,7 +821,9 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
   const dropRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const tableId = `dropTable-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusPending = useRef(false);
+  const tableHandler = useRef<TableHandle>(null);
 
   // 2. 검색 결과와 체크 상태는 별도 state 없이 계산
   const mainHeader = useMemo<TableHeaderType[]>(
@@ -836,17 +838,24 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
 
   const filteredRows = useMemo(() => {
     const keyword = txt.trim().toLowerCase();
-    return keyword
-      ? rows.filter(({ row }) =>
-          Object.entries(row).some(
-            ([key, value]) =>
-              key !== "CHK" &&
-              String(value ?? "")
-                .toLowerCase()
-                .includes(keyword),
-          ),
-        )
-      : rows;
+
+    if (!keyword) return rows;
+
+    const getRank = (row: TableRow) => {
+      const values = Object.entries(row)
+        .filter(([key]) => key !== "CHK")
+        .map(([, value]) => String(value ?? "").toLowerCase());
+
+      if (values.some((v) => v === keyword)) return 0;
+      if (values.some((v) => v.startsWith(keyword))) return 1;
+      if (values.some((v) => v.includes(keyword))) return 2;
+
+      return 3;
+    };
+
+    return rows
+      .filter(({ row }) => getRank(row) < 3)
+      .sort((a, b) => getRank(a.row) - getRank(b.row));
   }, [rows, txt]);
 
   const mainBody = useMemo<TableRow[]>(
@@ -857,18 +866,6 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
       })),
     [filteredRows, selectedSet],
   );
-
-  // TableCust의 inChange는 현재 화면의 행 인덱스를 사용한다고 가정.
-  // 선택 상태가 바뀌면 현재 검색 결과에 맞는 변경 정보를 자동 생성.
-  const inChange = useMemo<
-    Record<number, { key: string; value: boolean }>
-  >(() => {
-    const result: Record<number, { key: string; value: boolean }> = {};
-    filteredRows.forEach(({ key }, i) => {
-      result[i] = { key: "CHK", value: selectedSet.has(key) };
-    });
-    return result;
-  }, [filteredRows, selectedSet]);
 
   // 3. 선택/해제는 다음 값을 부모에게 전달한다.
   // 부모가 value를 갱신하면 버튼, 체크박스, 팝오버가 함께 갱신된다.
@@ -881,6 +878,22 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
     onChange(next.map(({ row }) => row));
   };
 
+  const getChk = () => {
+    const tmp = tableHandler.current?.getChk() ?? {};
+    const next = new Map(selectedRows.map((item) => [item.key, item]));
+
+    filteredRows.forEach((item, i) => {
+      const flag = tmp[i]?.["CHK"] === true;
+
+      if (flag && rowMap.has(item.key)) {
+        next.set(item.key, item);
+      } else {
+        next.delete(item.key);
+      }
+    });
+
+    onChange(Array.from(next.values(), ({ row }) => row));
+  };
   const clearAll = () => {
     if (value.length > 0) onChange([]);
     setShow2(false);
@@ -905,6 +918,22 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
       hoverTimer.current = null;
     }, 350);
   };
+
+  useEffect(() => {
+    if (!show) {
+      focusPending.current = false;
+      return;
+    }
+
+    if (!focusPending.current) return;
+
+    const frame = requestAnimationFrame(() => {
+      searchRef.current?.focus({ preventScroll: true });
+      focusPending.current = false;
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [show, txt, selectedRows]);
 
   useEffect(
     () => () => {
@@ -1241,8 +1270,40 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
                   <path d="M13 13l4 4" strokeLinecap="round" />
                 </svg>
                 <input
+                  ref={searchRef}
+                  autoFocus
                   value={txt}
                   onChange={(e) => setTxt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+
+                      setShow(false);
+                      setShow2(false);
+                      setTxt("");
+
+                      return;
+                    }
+
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+
+                      const item = filteredRows[0];
+
+                      if (item) {
+                        changeCheck(item.key, true);
+                        setTxt("");
+
+                        setTimeout(() => {
+                          searchRef.current?.focus({ preventScroll: true });
+                        }, 100);
+                      }
+                    }
+                  }}
                   autoComplete="off"
                   placeholder="찾기"
                   aria-label="항목 검색"
@@ -1263,19 +1324,13 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
                   검색 결과가 없습니다.
                 </div>
               ) : (
-                <TableCust
-                  tableId={tableId}
-                  header={mainHeader}
+                <TableCust2
+                  ref={tableHandler}
                   body={mainBody}
+                  header={mainHeader}
                   height="15rem"
-                  changeValue={(i, k, v) => {
-                    if (k !== "CHK") return;
-                    const item = filteredRows[i];
-                    if (item) changeCheck(item.key, v === true);
-                  }}
-                  inChange={inChange}
-                  onClick={() => {}}
                   width="100%"
+                  batch={true}
                 />
               )}
               <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs">
@@ -1284,7 +1339,10 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setShow(false)}
+                  onClick={() => {
+                    getChk();
+                    setShow(false);
+                  }}
                   className="rounded bg-blue-600 px-2 py-1 text-white hover:bg-blue-700">
                   선택 완료
                 </button>
@@ -1296,3 +1354,120 @@ export const CommonMultiDrop = React.memo(function CommonMultiDrop({
     </div>
   );
 });
+
+export function CommonDateTimePicker({
+  id,
+  value,
+  onClick,
+  title,
+  check,
+  align = "NONE",
+  bg,
+  colSize,
+  arrowNo = true,
+  format = "YYYY-MM-DD",
+  inputFormat = "YYYYMMDD",
+}: {
+  id: string;
+  value?: string;
+  onClick: (value: string) => void;
+  title?: string;
+  check?: boolean;
+  align?: "NONE" | "COL";
+  bg?: string;
+  colSize?: string;
+  arrowNo?: boolean;
+  format?: string;
+  inputFormat?: string;
+}) {
+  const [fltDate, setFltDate] = useState("");
+
+  useEffect(() => {
+    if (!value) {
+      setFltDate("");
+      return;
+    }
+
+    const m = moment(value, inputFormat, true);
+
+    setFltDate(m.isValid() ? m.format(inputFormat) : "");
+  }, [value, inputFormat]);
+
+  return (
+    <div
+      className={`flex items-center w-full rounded-md ${
+        align === "NONE"
+          ? "items-center gap-2 h-full"
+          : "flex-col gap-1 h-[3.6rem] p-[0.2rem]"
+      }`}
+      style={{
+        backgroundColor: bg ? bg : title ? "transparent" : "transparent",
+      }}>
+      {title && (
+        <div
+          className={`flex gap-1 items-center ${
+            align === "COL" ? "h-[35%] px-[1rem]" : "w-[var(--labelW)]"
+          }`}
+          style={
+            {
+              "--labelW": (colSize && colSize) || "35%",
+            } as React.CSSProperties
+          }>
+          <label
+            htmlFor={id}
+            className={`text-[clamp(8px,0.6vw,12px)] text-nowrap ${
+              align === "COL" ? "text-gray-500" : "text-gray-800"
+            }`}>
+            {title}
+          </label>
+
+          <div className="h-full flex items-start w-[0.6rem]">
+            <span
+              className={`text-red-500 text-nowrap text-[clamp(8px,0.6vw,12px)] font-bold ${
+                check ? "" : "invisible"
+              }`}>
+              *
+            </span>
+          </div>
+        </div>
+      )}
+      <div className="flex items-center h-full flex-1 gap-1">
+        {arrowNo && (
+          <div
+            className="cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] mr-[0.1rem]"
+            onClick={() => {
+              setFltDate((prev) => {
+                const date = moment(prev).subtract(1, "day").format("YYYYMMDD");
+                onClick(date);
+                return date;
+              });
+            }}>
+            <IoIosArrowBack className="text-gray-700 text-xl font-semibold" />
+          </div>
+        )}
+        <CalendarTime
+          changeDate={(cv) => {
+            onClick(cv);
+            setFltDate(cv);
+          }}
+          date={fltDate}
+          format={format}
+          inputFormat={inputFormat}
+        />
+        {arrowNo && (
+          <div
+            className="cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] ml-[0.1rem]"
+            onClick={() => {
+              setFltDate((prev) => {
+                const date = moment(prev).add(1, "day").format("YYYYMMDD");
+                onClick(date);
+                return date;
+              });
+            }}>
+            <IoIosArrowForward className="text-gray-700 text-xl font-semibold" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

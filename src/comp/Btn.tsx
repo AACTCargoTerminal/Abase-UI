@@ -198,7 +198,7 @@ export function MenuBtn({ data, onClick, txt, type }: MenuBtnType) {
   }, [open]);
   return (
     <div ref={mainRef} className="relative w-fit">
-      <Btn type={type} txt={txt} onClick={() => setOpen((prev) => !prev)} />
+      <BtnCust type={type} txt={txt} onClick={() => setOpen((prev) => !prev)} />
       <div
         className={`absolute flex w-[200%] mt-[1%] flex-col bg-white border border-gray-300 rounded-md overflow-hidden z-999 transition duration-200 transform origin-top ${
           open

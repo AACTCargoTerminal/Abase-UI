@@ -13,7 +13,7 @@ import {
   sendLoading,
 } from "../../Util/Util";
 import moment from "moment";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 import { CommonContainer, CommonTab, SubDiv } from "../../comp/Container";
 import React, {
   forwardRef,
@@ -139,7 +139,6 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
     const [orgHrmtr, setOrgHrmtr] = useState<TableRow[]>([]);
     const [hrmtrSelect, setHrmtrSelect] = useState("");
     const [hrreq, setHrreq] = useState<TableRow[]>([]);
-    const [hrreqHeader, setHrreqHeader] = useState<TableRow>({});
 
     const [postn, setPostn] = useState<TableRow[]>([]);
     const [postnSelect, setPostnSelect] = useState<TableRow>({});
@@ -565,6 +564,8 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
       hrmtrRef.current = String(tmp.get("terminalCode"));
       setHrmtrSelect(String(tmp.get("terminalCode")));
 
+      console.log(tmp);
+
       const res = await getApi<Record<number, TableRow[]>>({
         baseUrl: "INFRA",
         method: "POST",
@@ -750,7 +751,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
               USER_ID: v,
               CLOSE_FLAG:
                 orgGrid1.find((orgV) => orgV?.["USER_ID"] === v)?.[
-                "CLOSE_FLAG"
+                  "CLOSE_FLAG"
                 ] || "N",
               dayArray: dayArray,
             });
@@ -929,10 +930,14 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                 />
               </div>
               <div className="mainInput shrink-0">
-                <Btn txt="조회" type="SEARCH" onClick={() => searchClick()} />
+                <BtnCust
+                  txt="조회"
+                  type="SEARCH"
+                  onClick={() => searchClick()}
+                />
               </div>
               <div className="mainInput shrink-0">
-                <Btn
+                <BtnCust
                   txt="엑셀 양식 다운로드"
                   type="PRINT"
                   onClick={() => {
@@ -945,7 +950,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                 />
               </div>
               <div className="mainInput shrink-0">
-                <Btn
+                <BtnCust
                   txt="엑셀 업로드"
                   type="EXCEL"
                   onClick={() => {
@@ -976,7 +981,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                 />
               </div>
               <div className="mainInput">
-                <Btn
+                <BtnCust
                   txt="스케줄 등록 메뉴얼"
                   type="PRINT"
                   onClick={() => {
@@ -1052,7 +1057,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
               <div className="flex gap-3">
                 {postnSelect?.["VALUE1_CHAR"] === "Y" && (
                   <div className="mainInput">
-                    <Btn
+                    <BtnCust
                       txt="마감"
                       type="CLOSE"
                       onClick={() => setWorkM010_017()}
@@ -1072,7 +1077,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                       />
                     </div>
                     <div className="mainInput">
-                      <Btn
+                      <BtnCust
                         txt="확정"
                         type="NONE"
                         onClick={() => {
@@ -1085,12 +1090,12 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                 )}
 
                 <div className="mainInput">
-                  <Btn txt="저장" type="SAVE" onClick={() => saveClick()} />
+                  <BtnCust txt="저장" type="SAVE" onClick={() => saveClick()} />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="취소"
-                    type="DELETE"
+                    type="CLOSE"
                     onClick={() => {
                       setChangeGrid1Dt({});
                       setGrid1Dt(orgGrid1Dt);
@@ -1098,9 +1103,9 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="삭제"
-                    type="PRINT"
+                    type="DELETE"
                     onClick={() => {
                       delClick();
                     }}
@@ -1127,7 +1132,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
             <div
               className={`sticky top-0 z-10 grid items-center border-b-2 border-x-2 border-slate-200 py-[0.1%] h-[3rem] bg-[#1F2A44] rounded-t-md shadow-xs`}
               style={{
-                gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 50px 80px 60px 60px 60px 60px`,
+                gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 50px 60px 60px 60px 60px 60px 60px`,
                 width: "max-content",
                 minWidth: "100%",
               }}>
@@ -1197,34 +1202,51 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                 },
               )}
               <div
-                style={{ position: "sticky", right: "320px" }}
-                className="font-bold z-[30] text-xs  border-x-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
+                style={{ position: "sticky", right: "360px" }}
+                className="font-bold z-[30] text-xs  border-x-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
                 확정
               </div>
               <div
+                style={{ position: "sticky", right: "300px" }}
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                시간외
+                <br />
+                근무
+              </div>
+              <div
                 style={{ position: "sticky", right: "240px" }}
-                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-                시간외근무
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                휴무
+                <br />
+                일수
               </div>
               <div
                 style={{ position: "sticky", right: "180px" }}
-                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-                휴무일수
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                사용
+                <br />
+                휴무
               </div>
               <div
                 style={{ position: "sticky", right: "120px" }}
-                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-                사용휴무
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                잔여
+                <br />
+                휴무
               </div>
               <div
                 style={{ position: "sticky", right: "60px" }}
-                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-                사용연차
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                이월
+                <br />
+                반영
               </div>
               <div
                 style={{ position: "sticky", right: "0px" }}
-                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-                잔여연차
+                className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center text-center justify-center h-full text-slate-200">
+                사용
+                <br />
+                연차
               </div>
             </div>
             {/* 바디 */}
@@ -1237,7 +1259,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     key={i}
                     className={`grid items-center border-b-2 border-slate-500 ${i % 2 === 0 ? "bg-[#EEF3F8]" : "bg-[#D6E6F0]"} duration-300 origin-top h-[4.5rem] `}
                     style={{
-                      gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 50px 80px 60px 60px 60px 60px`,
+                      gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 50px 60px 60px 60px 60px 60px 60px`,
                       width: "max-content",
                       minWidth: "100%",
                     }}>
@@ -1289,10 +1311,11 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                       }}
                       className="flex flex-col border-r-2 border-slate-400 gap-y-1 h-full items-center justify-center w-full px-[4%]">
                       <div
-                        className={`w-[10%] rounded-md border-2 ${v?.["CLOSE_FLAG"] === "Y"
+                        className={`w-[10%] rounded-md border-2 ${
+                          v?.["CLOSE_FLAG"] === "Y"
                             ? "border-black"
                             : "border-transparent"
-                          }`}
+                        }`}
                       />
                       <div className="mainInput">
                         <CommonInput
@@ -1317,101 +1340,110 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                             }}>
                             <div className="flex w-full items-center justify-center gap-x-1">
                               <div
-                                className={`w-[10%] rounded-md border-2 ${grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
                                     "WORK_TYPE_CODE"
                                   ]
                                     ? "border-red-500"
                                     : "border-transparent"
-                                  }`}
+                                }`}
                               />
                               <div
-                                className={`w-[10%] rounded-md border-2 ${grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                     "APPROVE_FLAG"
                                   ] === "Y"
                                     ? "border-green-500"
                                     : "border-transparent"
-                                  }`}
+                                }`}
                               />
                               <div
-                                className={`w-[10%] rounded-md border-2 ${grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                     "REQ_START_TIME"
                                   ] ||
-                                    grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
+                                  grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
                                     "REQ_START_TIME"
-                                    ]
+                                  ]
                                     ? "border-blue-500"
                                     : "border-transparent"
-                                  }`}
+                                }`}
                               />
                               <div
-                                className={`w-[10%] rounded-md border-2 ${!grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                     "WORK_TERMINAL_CODE"
                                   ] &&
-                                    !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
+                                  !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
                                     "WORK_TERMINAL_CODE"
-                                    ]
+                                  ]
                                     ? "border-transparent"
                                     : "border-violet-500"
-                                  }`}
+                                }`}
                               />
                               <div
-                                className={`w-[10%] rounded-md border-2 ${!grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                     "ADD_WORK_HOUR"
                                   ] &&
-                                    !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
+                                  !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[1]?.[
                                     "ADD_WORK_HOUR"
-                                    ]
+                                  ]
                                     ? "border-transparent"
                                     : "border-stone-500"
-                                  }`}
+                                }`}
                               />
                               <div
-                                className={`w-[10%] rounded-md border-2 ${grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                                className={`w-[10%] rounded-md border-2 ${
+                                  grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                     "HR_STATUS"
                                   ]
                                     ? "border-[#36004D]"
                                     : "border-transparent"
-                                  }`}
+                                }`}
                               />
                             </div>
                             <div
-                              className={`flex w-[70%] rounded-md border-2 items-center justify-center gap-x-1 ${!grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
+                              className={`flex w-[70%] rounded-md border-2 items-center justify-center gap-x-1 ${
+                                !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
                                   "DETAIL_STATUS"
                                 ]
                                   ? "border-transparent"
-                                  : `border-${hrreq.find(
-                                    (fv) =>
-                                      fv?.["CODE_CODE"] ===
-                                      grid1Dt?.[v["USER_SID"]]?.[
-                                      idx + 1
-                                      ]?.[0]?.["DETAIL_STATUS"],
-                                  )?.["VALUE5_CHAR"]
-                                  }`
-                                }`}
+                                  : `border-${
+                                      hrreq.find(
+                                        (fv) =>
+                                          fv?.["CODE_CODE"] ===
+                                          grid1Dt?.[v["USER_SID"]]?.[
+                                            idx + 1
+                                          ]?.[0]?.["DETAIL_STATUS"],
+                                      )?.["VALUE5_CHAR"]
+                                    }`
+                              }`}
                               style={{
                                 borderColor: hrreq.find(
                                   (fv) =>
                                     fv?.["CODE_CODE"] ===
                                     grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                    "DETAIL_STATUS"
+                                      "DETAIL_STATUS"
                                     ],
                                 )?.["VALUE5_CHAR"]
                                   ? hrreq.find(
-                                    (fv) =>
-                                      fv?.["CODE_CODE"] ===
-                                      grid1Dt?.[v["USER_SID"]]?.[
-                                      idx + 1
-                                      ]?.[0]?.["DETAIL_STATUS"],
-                                  )?.["VALUE5_CHAR"]
+                                      (fv) =>
+                                        fv?.["CODE_CODE"] ===
+                                        grid1Dt?.[v["USER_SID"]]?.[
+                                          idx + 1
+                                        ]?.[0]?.["DETAIL_STATUS"],
+                                    )?.["VALUE5_CHAR"]
                                   : "transparent",
                               }}></div>
                             <div
-                              className={`w-full mainInput flex items-center ${changeGrid1Dt?.[v["USER_ID"]]?.[idx + 1]?.[0]?.[
+                              className={`w-full mainInput flex items-center ${
+                                changeGrid1Dt?.[v["USER_ID"]]?.[idx + 1]?.[0]?.[
                                   "WORK_TYPE_CODE"
                                 ]
                                   ? "bg-red-300"
                                   : "bg-white"
-                                } rounded-md border border-gray-300 px-3 py-1
+                              } rounded-md border border-gray-300 px-3 py-1
               focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1428,13 +1460,13 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                                 readOnly={true}
                                 value={
                                   grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                  "WORK_NAME"
+                                    "WORK_NAME"
                                   ] || ""
                                 }
                               />
                               <div className="rounded-full iconSize cursor-pointer hover:bg-gray-200 p-[1%]">
                                 {opcodCss.mainIdx === i &&
-                                  opcodCss.subIdx === idx ? (
+                                opcodCss.subIdx === idx ? (
                                   <IoIosArrowUp className="text-gray-500" />
                                 ) : (
                                   <IoIosArrowDown className="text-gray-500" />
@@ -1448,7 +1480,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     <div
                       style={{
                         position: "sticky",
-                        right: "320px",
+                        right: "360px",
                         backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
                       }}
                       className="flex items-center h-full border-l-2 border-slate-400 px-[0.5%]">
@@ -1463,7 +1495,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     <div
                       style={{
                         position: "sticky",
-                        right: "240px",
+                        right: "300px",
                         backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
                       }}
                       className="flex items-center justify-center h-full">
@@ -1482,7 +1514,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     <div
                       style={{
                         position: "sticky",
-                        right: "180px",
+                        right: "240px",
                         backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
                       }}
                       className="flex items-center h-full">
@@ -1497,7 +1529,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     <div
                       style={{
                         position: "sticky",
-                        right: "120px",
+                        right: "180px",
                         backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
                       }}
                       className="flex items-center h-full">
@@ -1512,7 +1544,37 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                     <div
                       style={{
                         position: "sticky",
+                        right: "120px",
+                        backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
+                      }}
+                      className="flex items-center h-full">
+                      <div className="mainInput">
+                        <CommonInput
+                          id={`holiMinus${i}`}
+                          value={v["HOLIDAY_MINUS_NOW"] || "0"}
+                          read={true}
+                        />
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        position: "sticky",
                         right: "60px",
+                        backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
+                      }}
+                      className="flex items-center h-full">
+                      <div className="mainInput">
+                        <CommonInput
+                          id={`holiMinus${i}`}
+                          value={v["NEXT_HOLIDAY_MINUS"] || "0"}
+                          read={true}
+                        />
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        position: "sticky",
+                        right: "0px",
                         backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
                       }}
                       className="flex items-center h-full">
@@ -1524,13 +1586,6 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
                         />
                       </div>
                     </div>
-                    <div
-                      style={{
-                        position: "sticky",
-                        right: "0px",
-                        backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                      }}
-                      className="flex items-center h-full"></div>
                   </div>
                 ))}
             </div>
@@ -1543,7 +1598,7 @@ const WorkMgm = forwardRef<PageHandle, DefInfraComp>(
               <div
                 className="grid items-center"
                 style={{
-                  gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 45px 80px 60px 60px 60px 60px`,
+                  gridTemplateColumns: `50px 50px 140px repeat(${dayLength},80px) 20px 60px 60px 60px 60px 60px 60px`,
                   width: "max-content",
                   minWidth: "100%",
                 }}>

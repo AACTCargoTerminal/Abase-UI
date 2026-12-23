@@ -20,7 +20,7 @@ import {
   CommonDropDown,
   CommonMonthDatePicker,
 } from "../../comp/DropDown";
-import { Btn } from "../../comp/Btn";
+import { Btn, BtnCust } from "../../comp/Btn";
 import { getApi, openModal, sendErr, sendLoading } from "../../Util/Util";
 import { TableCust, TableCust2 } from "../../comp/Table";
 import { useSelector } from "react-redux";
@@ -267,7 +267,7 @@ const WorkTimeMgm = forwardRef<PageHandle, DefInfraComp>(
           deviceType={deviceType}
           childrenTitle={
             <div
-              className={`flex w-full items-center justify-between gap-1 ${deviceType === "PC" && "p-[1%]"}`}>
+              className={`flex w-full items-center justify-between gap-x-1 gap-y-2 ${deviceType === "PC" ? "p-[1%]" : "flex-col"}`}>
               <div
                 className={`flex items-center ${deviceType === "PC" ? "gap-3" : "gap-1"}`}>
                 <div className="mainInput">
@@ -302,7 +302,7 @@ const WorkTimeMgm = forwardRef<PageHandle, DefInfraComp>(
               </div>
               <div className="flex gap-2">
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="메뉴얼"
                     type="PRINT"
                     deviceType={deviceType}
@@ -312,7 +312,7 @@ const WorkTimeMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="조회"
                     type="SEARCH"
                     deviceType={deviceType}
@@ -322,7 +322,7 @@ const WorkTimeMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="신규"
                     type="NONE"
                     deviceType={deviceType}
@@ -351,7 +351,7 @@ const WorkTimeMgm = forwardRef<PageHandle, DefInfraComp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="삭제"
                     type="DELETE"
                     deviceType={deviceType}

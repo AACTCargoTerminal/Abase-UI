@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -30,18 +31,19 @@ import {
   CommonDatePicker,
   CommonDropDown,
   CommonMonthDatePicker,
+  CommonMultiDrop,
 } from "../../comp/DropDown";
 import { commonHeader2, commonHeader5 } from "../../Util/Header";
 import dayjs from "dayjs";
 import "dayjs/locale/ko";
-import { CommonChk, CommonInput } from "../../comp/Input";
-import { Btn, MenuBtn } from "../../comp/Btn";
+import { CommonChk, CommonInput, TimeInput } from "../../comp/Input";
+import { Btn, BtnCust, MenuBtn } from "../../comp/Btn";
 import { TbExclamationCircle } from "react-icons/tb";
 import moment from "moment";
 
 dayjs.locale("ko");
 
-const TABS = ["요청", "전체 리스트", "검토 리스트", "스케줄", "심야교통비"];
+const TABS = ["검토 리스트", "스케줄", "심야교통비"];
 const BTN_ARRAY: MenuBtnDataType[] = [
   { KEY: "A", VALUE: "스케줄( 예정 )" },
   { KEY: "B", VALUE: "스케줄( 확정 )" },
@@ -55,6 +57,9 @@ const BTN_ARRAY: MenuBtnDataType[] = [
 type ReqHandle = {
   search: ({ userNameP }: { userNameP: string }) => void;
   nameSend?: ({ userNameP }: { userNameP: string }) => void;
+  timeSend?: (time: string) => void;
+  flagSend?: (flag: boolean) => void;
+  dropSend?: (select: string) => void;
 };
 
 type SetProp = {
@@ -62,40 +67,28 @@ type SetProp = {
   pgmId: string;
   deptCode: string;
   terminalCode: string;
-  toDate: string;
-  fromDate: string;
   date: string;
-  dateFlag: boolean;
   userName: string;
   onClick?: (r: TableRow) => void;
 };
 
-const getOPCOD = async (pgmId: string): Promise<TableRow[]> => {
-  return await getClass("OPCOD", pgmId);
-};
-const OPCOD_BODY: TableRow[] = await getOPCOD("pgmId");
-
 const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
   ({ outParam, param, pgmId }, ref) => {
     const [tabSelect, setTabSelect] = useState(0);
-    const [dateChk, setDateChk] = useState(true);
     const [hrreq, setHrreq] = useState<TableRow[]>([]);
     const [hrpat, setHrpat] = useState<TableRow[]>([]);
     const [hrpatSelect, setHrpatSelect] = useState("");
+    const [selectedDept, setSelectedDept] = useState<TableRow[]>([]);
     const [trmcd, setTrmcd] = useState<TableRow[]>([]);
     const [trmcdSelect, setTrmcdSelect] = useState("");
-    const [startDate, setStartDate] = useState(
-      dayjs().startOf("month").format("YYYYMMDD"),
-    );
-    const [endDate, setEndDate] = useState(dayjs().format("YYYYMMDD"));
     const [date, setDate] = useState(dayjs().format("YYYYMM"));
     const [userName, setUserName] = useState("");
+    const [time, setTime] = useState("");
+    const [filterFlag, setFilterFlag] = useState(false);
+    const [dropSelect, setDropSelect] = useState("C");
 
-    const reqRef = useRef<ReqHandle>(null);
-    const beforeRef = useRef<ReqHandle>(null);
     const apprRef = useRef<ReqHandle>(null);
-    const schRef = useRef<ReqHandle>(null);
-    const schFlag = useRef<boolean>(false);
+    const beSchRef = useRef<ReqHandle>(null);
     const nightRef = useRef<ReqHandle>(null);
 
     useImperativeHandle(ref, () => ({
@@ -110,7 +103,7 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
       getClass("HRREQ", pgmId)
         .then((v) => setHrreq(v))
         .catch((r) => setHrreq([]));
-      getClass("HRPAT", pgmId, true)
+      getClass("HRPAT", pgmId)
         .then((v) => setHrpat(v))
         .catch((r) => setHrpat([]));
 
@@ -120,40 +113,27 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
     }, []);
 
     useEffect(() => {
-      if (tabSelect === 1 && schFlag.current) {
-        searchClick({ num: 1 });
-        schFlag.current = false;
+      if (selectedDept.length > 0) {
+        const tmp = selectedDept.map((v) => String(v?.["CODE_CODE"] || ""));
+        setHrpatSelect(tmp.join(","));
+      } else {
+        setHrpatSelect("");
       }
-    }, [tabSelect]);
+    }, [selectedDept]);
 
     const searchClick = useCallback(
       ({ num, userNameP }: { num?: number; userNameP?: string }) => {
         var tmpTabSelect = num ?? tabSelect;
         var tmpUserName = userNameP ?? userName;
         if (tmpTabSelect === 0) {
-          reqRef.current?.search({ userNameP: tmpUserName });
-        } else if (tmpTabSelect === 1) {
-          beforeRef.current?.search({ userNameP: tmpUserName });
-        } else if (tmpTabSelect === 2) {
           apprRef.current?.search({ userNameP: tmpUserName });
-        } else if (tmpTabSelect === 3) {
-          schRef.current?.search({ userNameP: tmpUserName });
-        } else if (tmpTabSelect === 4) {
+        } else if (tmpTabSelect === 1) {
+          beSchRef.current?.search({ userNameP: tmpUserName });
+        } else if (tmpTabSelect === 2) {
           nightRef.current?.search({ userNameP: tmpUserName });
         }
       },
-      [
-        tabSelect,
-        hrpatSelect,
-        trmcdSelect,
-        startDate,
-        endDate,
-        userName,
-        beforeRef,
-        reqRef,
-        apprRef,
-        schRef,
-      ],
+      [tabSelect, trmcdSelect, userName, apprRef, beSchRef],
     );
 
     const getExcel = useCallback(
@@ -161,7 +141,7 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
         const ret = await getApi<string>({
           baseUrl: "INFRA",
           method: "GET",
-          url: `/work/getWorkSch?teamCode=${hrpatSelect}&terminalCode=${trmcdSelect}&toDate=${dateChk ? startDate : ""}&fromDate=${dateChk ? endDate : ""}&date=${!dateChk ? date : ""}&type=${flag}`,
+          url: `/work/getWorkSch?teamCode=${hrpatSelect}&terminalCode=${trmcdSelect}&date=${date}&type=${flag}`,
           pgmId: pgmId,
           sucFlag: true,
         });
@@ -205,29 +185,22 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
           }
         }
       },
-      [hrpatSelect, trmcdSelect, startDate, endDate, dateChk, date],
+      [hrpatSelect, trmcdSelect, date],
     );
 
     const getTimeExcel = useCallback(
       async (flag: "DAY" | "MON") => {
-        if (flag === "MON") {
-          if (dateChk || !userName) {
-            sendErr("월별 신청서는 월 설정 , 이름이 필수입니다.");
-            return;
-          }
-        } else {
-          if (!dateChk) {
-            sendErr("일별 신청서는 기간 설정이 필수입니다.");
-            return;
-          }
+        if (!hrpatSelect) {
+          sendErr("부서를 선택해주세요");
+          return;
         }
+
         const params = new URLSearchParams({
           teamCode: hrpatSelect ?? "",
           terminalCode: trmcdSelect ?? "",
-          toDate: dateChk ? startDate : "",
-          fromDate: dateChk ? endDate : "",
-          date: !dateChk ? date : "",
+          date: date,
           userName: userName ?? "",
+          type: flag,
         });
 
         const ret = await getApi<string>({
@@ -277,15 +250,10 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
           }
         }
       },
-      [hrpatSelect, trmcdSelect, startDate, endDate, userName, dateChk, date],
+      [hrpatSelect, trmcdSelect, userName, date],
     );
 
     const getNightInsExcel = useCallback(async () => {
-      if (dateChk) {
-        sendErr("해당 출력은 월설정 체크 후 가능합니다.");
-        return;
-      }
-
       const ret = await getApi<string>({
         baseUrl: "INFRA",
         method: "GET",
@@ -328,14 +296,9 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
           window.URL.revokeObjectURL(url);
         }
       }
-    }, [dateChk, date]);
+    }, [date]);
 
     const getNightDetailExcel = useCallback(async () => {
-      if (dateChk) {
-        sendErr("해당 출력은 월설정 체크 후 가능합니다.");
-        return;
-      }
-
       const ret = await getApi<string>({
         baseUrl: "INFRA",
         method: "GET",
@@ -378,13 +341,13 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
           window.URL.revokeObjectURL(url);
         }
       }
-    }, [dateChk, date]);
+    }, [date]);
 
     const getDetailExcel = useCallback(async () => {
       const ret = await getApi<string>({
         baseUrl: "INFRA",
         method: "GET",
-        url: `/work/getWorkDetail?teamCode=${hrpatSelect}&terminalCode=${trmcdSelect}&toDate=${dateChk ? startDate : ""}&fromDate=${dateChk ? endDate : ""}&date=${!dateChk ? date : ""}`,
+        url: `/work/getWorkDetail?teamCode=${hrpatSelect}&terminalCode=${trmcdSelect}&date=${date}`,
         pgmId: pgmId,
         sucFlag: true,
       });
@@ -423,33 +386,25 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
           window.URL.revokeObjectURL(url);
         }
       }
-    }, [hrpatSelect, trmcdSelect, startDate, endDate, date, dateChk]);
+    }, [hrpatSelect, trmcdSelect, date]);
 
     return (
       <div className="pr-[0.5%] flex flex-col gap-3">
-        <div className="grid grid-cols-[0.45fr_0.25fr_0.13fr] gap-x-3">
+        <div className="grid grid-cols-[0.45fr_0.13fr_0.2fr] gap-x-3">
           <CommonContainer title="설정">
-            <div className="grid grid-cols-[0.25fr_0.25fr_0.25fr_0.1fr_0.15fr] gap-x-3">
+            <div className="grid grid-cols-[0.3fr_0.25fr_0.25fr_0.1fr_0.15fr] gap-x-3">
               {" "}
               <div className="mainInput">
-                {" "}
-                <CommonDropDown
-                  onClick={(r) => {
-                    setHrpatSelect(r?.["CODE_CODE"] || "");
-                  }}
-                  data={hrpat}
-                  dropHeight="15rem"
-                  header={commonHeader2}
+                <CommonMultiDrop
                   id="hrpat"
-                  inputKey={{
-                    key: "CODE_CODE",
-                    showKey: "0",
-                    value: hrpatSelect,
-                  }}
+                  data={hrpat}
+                  header={commonHeader2}
                   title="부서"
                   labelW="25%"
-                  find={true}
-                />
+                  btnShow="CODE_NAME"
+                  value={selectedDept}
+                  onChange={setSelectedDept}
+                />{" "}
               </div>
               <div className="mainInput">
                 {" "}
@@ -474,18 +429,18 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
                 id="userName"
                 value={userName}
                 onChange={(v) => {
-                  if (v && tabSelect !== 3) {
-                    searchClick({ num: tabSelect, userNameP: v });
-                  } else if (v && tabSelect === 3) {
-                    schRef.current?.nameSend?.({ userNameP: v });
+                  if (tabSelect === 1) {
+                    beSchRef.current?.nameSend?.({ userNameP: v });
+                  } else if (tabSelect === 0) {
+                    apprRef.current?.nameSend?.({ userNameP: v });
                   }
-
                   setUserName(v);
                 }}
                 label="이름"
                 labelW="30%"
+                setClear={true}
               />
-              <Btn
+              <BtnCust
                 txt="조회"
                 type="SEARCH"
                 onClick={() => {
@@ -494,7 +449,7 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
               />
               <MenuBtn
                 data={BTN_ARRAY}
-                txt="Excel"
+                txt="엑셀"
                 type="EXCEL"
                 onClick={(v) => {
                   if (v === "A") {
@@ -516,147 +471,105 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
               />
             </div>
           </CommonContainer>
-          <CommonContainer
-            title="기간 설정"
-            childrenTitle={
-              <div>
-                <CommonChk
-                  id="chk1"
-                  value={dateChk}
-                  onChange={(v) => {
-                    setDateChk(v);
-                  }}
-                />
-              </div>
-            }>
-            <div className="flex items-center mainInput">
-              <div className="mainInput">
-                <CommonDatePicker
-                  id="start"
-                  onClick={(v) => {
-                    setDateChk(true);
-                    setStartDate(v);
-                  }}
-                  value={startDate}
-                />
-              </div>
-              -
-              <div className="mainInput">
-                <CommonDatePicker
-                  id="end"
-                  onClick={(v) => {
-                    setDateChk(true);
-                    setEndDate(v);
-                  }}
-                  value={endDate}
-                />
-              </div>
-            </div>
-          </CommonContainer>
-          <CommonContainer
-            title="월 설정"
-            childrenTitle={
-              <div>
-                <CommonChk
-                  id="chk2"
-                  value={!dateChk}
-                  onChange={(v) => {
-                    setDateChk(!v);
-                  }}
-                />
-              </div>
-            }>
+          <CommonContainer title="월 설정">
             <div className="mainInput">
               <CommonMonthDatePicker
                 id="date"
                 onClick={(v) => {
-                  setDateChk(false);
                   setDate(v);
                 }}
                 value={date}
               />
             </div>
           </CommonContainer>
+          <CommonContainer title="시간설정 ( 스케줄 전용 )">
+            <div className="flex gap-3 ites-center">
+              <div className="mainInput">
+                {" "}
+                <TimeInput
+                  id="time"
+                  value={time}
+                  onChange={(v) => {
+                    if (tabSelect === 1) {
+                      beSchRef.current?.timeSend?.(v);
+                    }
+                    setTime(v);
+                  }}
+                />
+              </div>
+              <div className="mainInput">
+                <BtnCust
+                  txt={filterFlag ? "정렬" : "미정렬"}
+                  type="NONE"
+                  onClick={() => {
+                    setFilterFlag((prev) => {
+                      if (tabSelect === 1) {
+                        beSchRef.current?.flagSend?.(!prev);
+                      }
+                      return !prev;
+                    });
+                  }}
+                />
+              </div>
+              <div className="mainInput">
+                <CommonDropDown
+                  data={[
+                    { CODE_CODE: "A", CODE_NAME: "예정" },
+                    { CODE_CODE: "B", CODE_NAME: "최신" },
+                    { CODE_CODE: "C", CODE_NAME: "예정+최신" },
+                  ]}
+                  dropHeight="10rem"
+                  header={commonHeader2}
+                  id="sch"
+                  inputKey={{
+                    key: "CODE_CODE",
+                    showKey: "0",
+                    value: dropSelect,
+                  }}
+                  onClick={(r) => {
+                    if (tabSelect === 1) {
+                      beSchRef.current?.dropSend?.(r.CODE_CODE);
+                    }
+                    setDropSelect(r.CODE_CODE);
+                  }}
+                />
+              </div>
+            </div>
+          </CommonContainer>
         </div>
         <CommonTab
           tabs={TABS}
           active={tabSelect}
-          setActive={(v) => setTabSelect(v)}>
-          <ReqList
-            hrreq={hrreq}
-            pgmId={pgmId}
-            ref={reqRef}
-            deptCode={hrpatSelect}
-            fromDate={endDate}
-            terminalCode={trmcdSelect}
-            toDate={startDate}
-            userName={userName}
-            date={date}
-            dateFlag={dateChk}
-          />
-          <BeforeList
-            hrreq={hrreq}
-            pgmId={pgmId}
-            ref={beforeRef}
-            deptCode={hrpatSelect}
-            fromDate={endDate}
-            terminalCode={trmcdSelect}
-            toDate={startDate}
-            userName={userName}
-            date={date}
-            dateFlag={dateChk}
-          />
+          setActive={(v) => {
+            setTabSelect(v);
+            setUserName("");
+          }}>
           <ApproveList
             hrreq={hrreq}
             pgmId={pgmId}
             ref={apprRef}
             deptCode={hrpatSelect}
-            fromDate={endDate}
             terminalCode={trmcdSelect}
-            toDate={startDate}
             userName={userName}
             date={date}
-            dateFlag={dateChk}
           />
-          <SchList
+          <BeSchList
             hrreq={hrreq}
             pgmId={pgmId}
-            ref={schRef}
+            ref={beSchRef}
             deptCode={hrpatSelect}
-            fromDate={endDate}
             terminalCode={trmcdSelect}
-            toDate={startDate}
             userName={userName}
             date={date}
-            dateFlag={dateChk}
-            onClick={(r) => {
-              setUserName(r?.["USER_NAME"] || "");
-              setStartDate(r?.["DATE"] ?? "");
-              setEndDate(r?.["DATE"] ?? "");
-              setDateChk(true);
-              schFlag.current = true;
-              setTabSelect(1);
-            }}
           />
           <NightList
             hrreq={hrreq}
             pgmId={pgmId}
             ref={nightRef}
             deptCode={hrpatSelect}
-            fromDate={endDate}
             terminalCode={trmcdSelect}
-            toDate={startDate}
             userName={userName}
             date={date}
-            dateFlag={dateChk}
-            onClick={(r) => {
-              setUserName(r?.["USER_NAME"] || "");
-              setStartDate(String(r?.["SCH_DATE"] ?? "").replaceAll("-", ""));
-              setEndDate(String(r?.["SCH_DATE"] ?? "").replaceAll("-", ""));
-              setDateChk(true);
-              schFlag.current = true;
-              setTabSelect(1);
-            }}
           />
         </CommonTab>
       </div>
@@ -665,524 +578,6 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
 );
 
 export default WorkHrMgm;
-
-const GRID1_HEADER: TableHeaderType[] = [
-  { key: "CHK", value: "", w: "3rem" },
-  { key: "REQ_DATE", value: "날짜", w: "6rem", sum: 0 },
-  { key: "REQ_NAME", value: "요청명", w: "8rem" },
-  { key: "DEPT_NAME", value: "파트명", w: "8rem" },
-  { key: "TERMINAL_NAME", value: "터미널", w: "4rem" },
-  { key: "USER_NAME", value: "이름", w: "5rem" },
-  { key: "SEQ", value: "순번", w: "2rem" },
-];
-
-const GRID2_HEADER: TableHeaderType[] = [
-  {
-    key: "WORK_TYPE_CODE",
-    value: "코드",
-    w: "6rem",
-    option: {
-      type: "DROPDOWN",
-      body: OPCOD_BODY,
-      header: commonHeader5,
-      inputKey: { key: "CODE_CODE", showKey: "0" },
-      find: true,
-    },
-  },
-  { key: "WORK_TYPE_NAME", value: "코드명", w: "8rem" },
-  {
-    key: "ADD_WORK_HOUR",
-    value: "OT",
-    w: "6rem",
-    type: "DOUBLE",
-    option: { type: "WRITE", ext: 1 },
-  },
-  { key: "APPROVE_NAME", value: "확정자", w: "6rem" },
-  { key: "APPROVE_TIME", value: "확정시간", w: "6rem" },
-];
-
-const GRID3_HEADER: TableHeaderType[] = [
-  { key: "CODE_NAME", value: "신청근무", w: "6rem" },
-  { key: "CAPS_START_TIME", value: "캡스시작", w: "6rem" },
-  { key: "CAPS_END_TIME", value: "캡스종료", w: "6rem" },
-  {
-    key: "REQ_START_TIME",
-    value: "요청시작",
-    w: "6rem",
-  },
-  {
-    key: "REQ_END_TIME",
-    value: "요청종료",
-    w: "6rem",
-  },
-  {
-    key: "ADD_WORK_HOUR",
-    value: "연장근무",
-    w: "4rem",
-  },
-  { key: "NIGHT_WORK_HOUR", value: "야간근무", w: "4rem" },
-  { key: "HOLIDAY_WORK_HOUR", value: "휴일근무", w: "4rem" },
-  { key: "HOLIDAY_ADD_HOUR", value: "휴일연장", w: "4rem" },
-  { key: "DEDUCT_FLAG", value: "휴게반영", w: "4rem" },
-  { key: "IMG_FLAG", value: "서류유무", w: "4rem" },
-  { key: "REMARK", value: "사유", w: "13rem" },
-  { key: "APPROVE_NAME", value: "확정자", w: "6rem" },
-  { key: "APPROVE_TIME", value: "확정시간", w: "6rem" },
-];
-
-const GRID4_HEADER: TableHeaderType[] = [
-  { key: "LOG_SEQ", value: "순번", w: "3rem" },
-  { key: "REQ_FLAG_NAME", value: "상태명", w: "8rem", sum: 0 },
-  { key: "WORK_TYPE_NAME", value: "코드명", w: "6rem" },
-  { key: "REQ_START_TIME", value: "요청시작", w: "4rem" },
-  { key: "REQ_END_TIME", value: "요청종료", w: "4rem" },
-  { key: "ADD_WORK_HOUR", value: "연장근무", w: "4rem" },
-  { key: "NIGHT_WORK_HOUR", value: "야간근무", w: "4rem" },
-  {
-    key: "HOLIDAY_WORK_HOUR",
-    value: "휴일근무",
-    w: "4rem",
-  },
-  { key: "HOLIDAY_ADD_HOUR", value: "휴일연장", w: "4rem" },
-  { key: "REMARK", value: "사유", w: "10rem" },
-  { key: "TERMINAL_CODE", value: "터미널", w: "4rem" },
-  { key: "TMP_TERMINAL_CODE", value: "임시터미널", w: "4rem" },
-  { key: "TEAM_CODE", value: "부서", w: "6rem" },
-  { key: "USABLE_FLAG", value: "사용유무", w: "4rem" },
-  { key: "CREATED_NAME", value: "생성자", w: "4rem" },
-  { key: "CREATED_TIME", value: "생성시간", w: "6rem" },
-];
-
-const searchClick = async ({
-  type,
-  reqFlag,
-  deptCode,
-  terminalCode,
-  toDate,
-  fromDate,
-  date,
-  dateFlag,
-  userName,
-  otFlag,
-  pgmId,
-}: {
-  type: string;
-  reqFlag?: string;
-  deptCode?: string;
-  terminalCode?: string;
-  toDate: string;
-  fromDate: string;
-  date: string;
-  dateFlag: boolean;
-  userName?: string;
-  otFlag?: string;
-  pgmId: string;
-}): Promise<TableRow[]> => {
-  if (!deptCode && type !== "REQ") {
-    sendErr("부서를 선택해주세요");
-    return [];
-  }
-
-  const map = new Map<string, any>();
-  map.set("type", type);
-  map.set("reqFlag", reqFlag || "");
-  map.set("deptCode", deptCode || "");
-  map.set("terminalCode", terminalCode || "");
-  map.set("toDate", dateFlag ? toDate : "");
-  map.set("fromDate", dateFlag ? fromDate : "");
-  map.set("date", !dateFlag ? date : "");
-  map.set("userName", userName || "");
-  map.set("otFlag", otFlag || "N");
-
-  const ret = await getApi<Record<number, TableRow[]>>({
-    baseUrl: "INFRA",
-    method: "POST",
-    url: `/work/getWorkL010_008`,
-    pgmId: pgmId,
-    sucFlag: true,
-    params: map,
-  });
-
-  if (ret.ok) {
-    if (ret.data?.[0]) {
-      return ret.data[0];
-    }
-  }
-
-  return [];
-};
-
-const ReqList = forwardRef<ReqHandle, SetProp>(
-  (
-    {
-      hrreq,
-      pgmId,
-      deptCode,
-      fromDate,
-      terminalCode,
-      toDate,
-      userName,
-      date,
-      dateFlag,
-    },
-    ref,
-  ) => {
-    const [hrreqHr, setHrreqHr] = useState<TableRow[]>([]);
-    const [hrreqHrSelect, setHrreqHrSelect] = useState("");
-
-    useEffect(() => {
-      const tmp = hrreq.filter((v) => v?.["VALUE2_CHAR"] === "Y");
-      setHrreqHr([{ CODE_CODE: "", CODE_NAME: "-" }, ...tmp]);
-    }, [hrreq]);
-
-    const [grid1, setGrid1] = useState<TableRow[]>([]);
-    const [grid1Select, setGrid1Select] = useState<TableRow>({});
-
-    const [grid2, setGrid2] = useState<TableRow[]>([]);
-    const [grid3, setGrid3] = useState<TableRow[]>([]);
-    const [grid4, setGrid4] = useState<TableRow[]>([]);
-
-    const grid1Ref = useRef<TableHandle>(null);
-    const grid2Ref = useRef<TableHandle>(null);
-    const grid3Ref = useRef<TableHandle>(null);
-
-    useImperativeHandle(ref, () => ({
-      search({ userNameP }) {
-        searchClick({
-          type: "REQ",
-          pgmId: pgmId,
-          fromDate: fromDate,
-          toDate: toDate,
-          deptCode: deptCode,
-          reqFlag: hrreqHrSelect,
-          terminalCode: terminalCode,
-          userName: userNameP,
-          date: date,
-          dateFlag: dateFlag,
-        })
-          .then((v) => setGrid1(v))
-          .catch((v) => setGrid1([]));
-      },
-    }));
-
-    useEffect(() => {
-      gridClear();
-      if (Object.keys(grid1Select).length > 0) {
-        detailClick();
-      }
-    }, [grid1Select]);
-
-    const detailClick = useCallback(async () => {
-      const yyyy = grid1Select?.["YEAR"] || "";
-      const mon = grid1Select?.["MON"] || "";
-      const rawDay = grid1Select?.["DAY"];
-      const day = rawDay ? String(rawDay).padStart(2, "0") : "";
-      const userSid = grid1Select?.["USER_SID"] || "0";
-      const seq = grid1Select?.["SEQ"] || "0";
-
-      if (!yyyy || !mon || !day || !userSid || !seq) {
-        sendErr("선택한 행이 없습니다.");
-        return;
-      }
-
-      const ret = await getApi<Record<number, TableRow[]>>({
-        baseUrl: "INFRA",
-        method: "GET",
-        url: `/work/getWorkL010_009?date=${yyyy + mon + day}&userSid=${userSid}&seq=${seq}`,
-        pgmId: pgmId,
-        sucFlag: true,
-      });
-
-      if (ret.ok) {
-        if (ret.data?.[0]) {
-          setGrid2(ret.data[0]);
-        }
-
-        if (ret.data?.[1]) {
-          setGrid3(ret.data[1]);
-        }
-        if (ret.data?.[2]) {
-          setGrid4(ret.data[2]);
-        }
-      }
-    }, [grid1Select]);
-
-    function gridClear() {
-      setGrid2([]);
-      setGrid3([]);
-      setGrid4([]);
-    }
-
-    const reqClick = useCallback(
-      async (reqFlag: string) => {
-        const arraTmp = grid1Ref.current?.getChk();
-        if (arraTmp && Object.keys(arraTmp).length > 0) {
-          const reqArray = Object.values(arraTmp).map((v) => v);
-          sendLoading(true);
-          const map = new Map<string, any>();
-          map.set("reqArray", reqArray);
-          map.set("reqFlag", reqFlag);
-          const ret = await getApi<Record<number, TableRow[]>>({
-            baseUrl: "INFRA",
-            method: "POST",
-            url: `/work/setWorkM010_034`,
-            pgmId: pgmId,
-            params: map,
-            sucFlag: true,
-          });
-          sendLoading(false);
-          if (ret.ok) {
-            searchClick({
-              type: "REQ",
-              pgmId: pgmId,
-              fromDate: fromDate,
-              toDate: toDate,
-              deptCode: deptCode,
-              reqFlag: hrreqHrSelect,
-              terminalCode: terminalCode,
-              userName: userName,
-              date: date,
-              dateFlag: dateFlag,
-            })
-              .then((v) => setGrid1(v))
-              .catch((v) => setGrid1([]));
-          }
-        } else {
-          sendErr("선택한 항목이 없습니다.");
-          return;
-        }
-      },
-      [
-        grid1Ref?.current,
-        grid1Select,
-        hrreqHrSelect,
-        fromDate,
-        toDate,
-        deptCode,
-        terminalCode,
-        userName,
-        date,
-        dateFlag,
-      ],
-    );
-
-    const holdDocClick = useCallback(
-      async ({ r, type }: { r: TableRow; type: string }) => {
-        const map = new Map();
-        map.set("year", r?.["YEAR"] || "");
-        map.set("mon", r?.["MON"] || "");
-        map.set("day", r?.["DAY"] || "");
-        map.set("seq", r?.["SEQ"] || "0");
-        map.set("userSid", r?.["USER_SID"] || "0");
-        map.set("imgType", type);
-        sendLoading(true);
-        const ret = await getApi<TableRow[]>({
-          baseUrl: "INFRA",
-          method: "POST",
-          url: `/work/setWorkM010_042`,
-          pgmId: pgmId,
-          sucFlag: true,
-          params: map,
-        });
-        sendLoading(false);
-        if (ret.ok) {
-          if (ret.data) {
-            const tmpArray = ret.data.map((v) => ({
-              type: v?.["mime"] === "application/pdf" ? "PDF" : "IMG",
-              data: base64ToPdfUrl(v?.["data"], v?.["mime"]),
-              subject: v?.["remark"] || "",
-            }));
-
-            openModal({
-              array: [
-                {
-                  id: "MSITP010",
-                  name: "Print",
-                  param: {
-                    files: tmpArray,
-                  },
-                },
-              ],
-            });
-          }
-        }
-      },
-      [],
-    );
-
-    return (
-      <div className="grid grid-cols-[36%_64%] grid-rows-[10rem_10rem_1fr] gap-2">
-        <div className="row-span-3">
-          <CommonContainer
-            title="요청리스트"
-            childrenTitle={
-              <div className="flex items-center gap-3">
-                <div className="mainInput w-[45%]">
-                  <CommonDropDown
-                    onClick={(r) => {
-                      setHrreqHrSelect(r?.["CODE_CODE"] || "");
-                      searchClick({
-                        type: "REQ",
-                        pgmId: pgmId,
-                        fromDate: fromDate,
-                        toDate: toDate,
-                        deptCode: deptCode,
-                        reqFlag: r?.["CODE_CODE"] || "",
-                        terminalCode: terminalCode,
-                        userName: userName,
-                        date: date,
-                        dateFlag: dateFlag,
-                      })
-                        .then((v) => setGrid1(v))
-                        .catch((v) => setGrid1([]));
-                    }}
-                    data={hrreqHr}
-                    dropHeight="10rem"
-                    header={commonHeader2}
-                    id="hrreqHr"
-                    inputKey={{
-                      key: "CODE_CODE",
-                      showKey: "0",
-                      value: hrreqHrSelect,
-                    }}
-                    title="필터"
-                    labelW="20%"
-                  />
-                </div>
-                <div className="mainInput">
-                  <Btn
-                    txt="거절"
-                    type="DELETE"
-                    onClick={() => {
-                      if (!grid1Select?.["USER_SID"]) {
-                        sendErr("선택한행이 없습니다.");
-                        return;
-                      }
-                      openModal({
-                        array: [
-                          {
-                            id: "WORK_HR_REQ_DENY",
-                            name: "거절",
-                            param: {
-                              YEAR: grid1Select?.["YEAR"] || "",
-                              MON: grid1Select?.["MON"] || "",
-                              DAY: grid1Select?.["DAY"] || "",
-                              USER_SID: grid1Select?.["USER_SID"] || "",
-                              SEQ: grid1Select?.["SEQ"],
-                              USER_ID: grid1Select?.["USER_ID"] || "",
-                              USER_NAME: grid1Select?.["USER_NAME"] || "",
-                              REQ_DATE: grid1Select?.["REQ_DATE"] || "",
-                            },
-                          },
-                        ],
-                      });
-                    }}
-                  />
-                </div>
-                <div className="mainInput">
-                  <Btn
-                    txt="수락"
-                    type="SAVE"
-                    onClick={() => {
-                      reqClick("Y");
-                    }}
-                  />
-                </div>
-                {/* <div className="mainInput">
-                  <Btn
-                    txt="확정"
-                    type="NONE"
-                    onClick={async () => {
-                      const ret = await confirmAsync({
-                        title: "확정재확인",
-                        message:
-                          "확정을 누르면 스케줄 및 OT가 일괄 확정됩니다.",
-                      });
-                      if (ret) {
-                        reqClick("A");
-                      }
-                    }}
-                  />
-                </div> */}
-              </div>
-            }>
-            <TableCust2
-              body={grid1}
-              header={GRID1_HEADER}
-              height="34rem"
-              width="100%"
-              onClick={async (r) => {
-                setGrid1Select(r);
-                return false;
-              }}
-              ref={grid1Ref}
-              batch={true}
-              rightMenu={[
-                { key: "REJECT_DOC", value: "거절 서류" },
-                { key: "HOLD_DOC", value: "보류 서류" },
-              ]}
-              rightClick={(k, v) => {
-                if (k === "REJECT_DOC") {
-                  if (v?.["REJECT_FLAG"] === "Y") {
-                    holdDocClick({ r: v, type: "OTRJ" });
-                  } else {
-                    sendErr("확인할 서류가 없습니다.");
-                  }
-                }
-
-                if (k === "HOLD_DOC") {
-                  if (v?.["SUBMIT_FLAG"] === "Y") {
-                    holdDocClick({ r: v, type: "OTSB" });
-                  } else {
-                    sendErr("확인할 서류가 없습니다.");
-                  }
-                }
-              }}
-            />
-          </CommonContainer>
-        </div>
-        <CommonContainer title="스케줄 정보">
-          <TableCust2
-            body={grid2}
-            header={GRID2_HEADER}
-            height="5rem"
-            width="100%"
-            batch={true}
-            ref={grid2Ref}
-          />
-        </CommonContainer>
-        <CommonContainer title="OT 정보">
-          {" "}
-          <TableCust2
-            body={grid3}
-            header={GRID3_HEADER}
-            height="5rem"
-            width="100%"
-            batch={true}
-            ref={grid3Ref}
-          />
-        </CommonContainer>
-        <CommonContainer title="LOG">
-          <TableCust2
-            body={grid4}
-            header={GRID4_HEADER}
-            height="13rem"
-            width="100%%"
-          />
-        </CommonContainer>
-      </div>
-    );
-  },
-);
-
-const GRID1_BEFORE_HEADER: TableHeaderType[] = [
-  { key: "REQ_DATE", value: "날짜", w: "6rem", sum: 0 },
-  { key: "REQ_NAME", value: "상태", w: "8rem" },
-  { key: "DEPT_NAME", value: "파트명", w: "8rem" },
-  { key: "TERMINAL_NAME", value: "터미널", w: "4rem" },
-  { key: "USER_NAME", value: "이름", w: "5rem" },
-  { key: "SEQ", value: "순번", w: "2rem" },
-];
 
 const GRID1_APPR_HEADER: TableHeaderType[] = [
   { key: "CHK", value: "", w: "2rem" },
@@ -1226,444 +621,72 @@ const GRID1_APPR_HEADER: TableHeaderType[] = [
     type: "DOUBLE",
   },
   { key: "IMG_FLAG", value: "서류유무", w: "4rem" },
-  { key: "REMARK", value: "사유", w: "15rem" },
+  { key: "NEXT_MON_FLAG", value: "이월반영", w: "4rem" },
+  { key: "REMARK", value: "사유", w: "12rem" },
   { key: "APPROVE_NAME", value: "승인자", w: "5rem" },
 ];
-
-const BeforeList = forwardRef<ReqHandle, SetProp>(
-  (
-    {
-      hrreq,
-      pgmId,
-      deptCode,
-      fromDate,
-      terminalCode,
-      toDate,
-      userName,
-      date,
-      dateFlag,
-    },
-    ref,
-  ) => {
-    const [hrreqHr, setHrreqHr] = useState<TableRow[]>([]);
-    const [hrreqHrSelect, setHrreqHrSelect] = useState("");
-
-    useEffect(() => {
-      const tmp = hrreq.filter((v) => v?.["VALUE3_CHAR"] === "Y");
-      setHrreqHr([{ CODE_CODE: "", CODE_NAME: "-" }, ...tmp]);
-    }, [hrreq]);
-
-    const [grid1, setGrid1] = useState<TableRow[]>([]);
-    const [grid1Select, setGrid1Select] = useState<TableRow>({});
-
-    const [grid2, setGrid2] = useState<TableRow[]>([]);
-    const [grid3, setGrid3] = useState<TableRow[]>([]);
-    const [grid4, setGrid4] = useState<TableRow[]>([]);
-
-    const [grid3Select, setGrid3Select] = useState({});
-
-    useImperativeHandle(ref, () => ({
-      search({ userNameP }) {
-        searchClick({
-          type: "BEFORE",
-          pgmId: pgmId,
-          fromDate: fromDate,
-          toDate: toDate,
-          deptCode: deptCode,
-          reqFlag: hrreqHrSelect,
-          terminalCode: terminalCode,
-          userName: userNameP,
-          date: date,
-          dateFlag: dateFlag,
-        })
-          .then((v) => {
-            setGrid1(v);
-            gridClear();
-            if (Object.keys(grid1Select).length > 0) {
-              detailClick();
-            }
-          })
-          .catch((v) => setGrid1([]));
-      },
-    }));
-
-    useEffect(() => {
-      gridClear();
-      if (Object.keys(grid1Select).length > 0) {
-        detailClick();
-      }
-    }, [grid1Select]);
-
-    const detailClick = useCallback(async () => {
-      const yyyy = grid1Select?.["YEAR"] || "";
-      const mon = grid1Select?.["MON"] || "";
-      const rawDay = grid1Select?.["DAY"];
-      const day = rawDay ? String(rawDay).padStart(2, "0") : "";
-      const userSid = grid1Select?.["USER_SID"] || "0";
-      const seq = grid1Select?.["SEQ"] || "0";
-
-      if (!yyyy || !mon || !day || !userSid || !seq) {
-        sendErr("선택한 행이 없습니다.");
-        return;
-      }
-
-      const ret = await getApi<Record<number, TableRow[]>>({
-        baseUrl: "INFRA",
-        method: "GET",
-        url: `/work/getWorkL010_009?date=${yyyy + mon + day}&userSid=${userSid}&seq=${seq}`,
-        pgmId: pgmId,
-      });
-
-      if (ret.ok) {
-        if (ret.data?.[0]) {
-          setGrid2(ret.data[0]);
-        }
-
-        if (ret.data?.[1]) {
-          setGrid3(ret.data[1]);
-        }
-        if (ret.data?.[2]) {
-          setGrid4(ret.data[2]);
-        }
-      }
-    }, [grid1Select]);
-
-    const otInsert = useCallback(() => {
-      if (Object.keys(grid1Select).length === 0) {
-        sendErr("리스트를 선택해주세요.");
-        return;
-      }
-      const tmpUserSid = grid1Select?.["USER_SID"] || 0;
-      const tmpDate = String(grid1Select?.["REQ_DATE"] || "").replaceAll(
-        "-",
-        "",
-      );
-      const tmpSeq = grid1Select?.["SEQ"] || 0;
-
-      if (tmpUserSid === 0) {
-        sendErr("선택한 사용자가 없습니다.");
-        return;
-      }
-
-      openModal({
-        array: [
-          {
-            id: "WORK_TIME_ADM_INS",
-            name: "관리자용 신청서",
-            param: {
-              date: tmpDate,
-              userSid: tmpUserSid,
-              seq: tmpSeq,
-            },
-          },
-        ],
-      });
-    }, [grid1Select, grid3Select]);
-
-    const otDelete = useCallback(async () => {
-      if (Object.keys(grid1Select).length === 0) {
-        sendErr("리스트를 선택한 항목이 없습니다.");
-        return;
-      }
-
-      const map = new Map<string, any>();
-      map.set("DEL", [
-        {
-          date: String(grid1Select["REQ_DATE"]).replaceAll("-", ""),
-          SEQ: grid1Select["SEQ"],
-          USER_SID: grid1Select["USER_SID"],
-        },
-      ]);
-      sendLoading(true);
-
-      const res = await getApi<Record<number, TableRow[]>>({
-        baseUrl: "INFRA",
-        method: "POST",
-        url: `/work/setWorkM010_022?adminFlag=Y`,
-        params: map,
-        pgmId: pgmId,
-        sucFlag: true,
-      });
-
-      sendLoading(false);
-      if (res.ok) {
-        searchClick({
-          type: "BEFORE",
-          pgmId: pgmId,
-          fromDate: fromDate,
-          toDate: toDate,
-          deptCode: deptCode,
-          reqFlag: hrreqHrSelect,
-          terminalCode: terminalCode,
-          userName: userName,
-          date: date,
-          dateFlag: dateFlag,
-        })
-          .then((v) => {
-            setGrid1(v);
-            gridClear();
-            if (Object.keys(grid1Select).length > 0) {
-              detailClick();
-            }
-          })
-          .catch((v) => setGrid1([]));
-      }
-    }, [
-      grid3Select,
-      grid1Select,
-      fromDate,
-      toDate,
-      deptCode,
-      terminalCode,
-      userName,
-      date,
-      dateFlag,
-    ]);
-
-    function gridClear() {
-      setGrid2([]);
-      setGrid3([]);
-      setGrid4([]);
-    }
-
-    const holdDocClick = useCallback(
-      async ({ r, type }: { r: TableRow; type: string }) => {
-        const map = new Map();
-        map.set("year", r?.["YEAR"] || "");
-        map.set("mon", r?.["MON"] || "");
-        map.set("day", r?.["DAY"] || "");
-        map.set("seq", r?.["SEQ"] || "0");
-        map.set("userSid", r?.["USER_SID"] || "0");
-        map.set("imgType", type);
-        sendLoading(true);
-        const ret = await getApi<TableRow[]>({
-          baseUrl: "INFRA",
-          method: "POST",
-          url: `/work/setWorkM010_042`,
-          pgmId: pgmId,
-          sucFlag: true,
-          params: map,
-        });
-        sendLoading(false);
-        if (ret.ok) {
-          if (ret.data) {
-            const tmpArray = ret.data.map((v) => ({
-              type: v?.["mime"] === "application/pdf" ? "PDF" : "IMG",
-              data: base64ToPdfUrl(v?.["data"], v?.["mime"]),
-              subject: v?.["remark"] || "",
-            }));
-
-            openModal({
-              array: [
-                {
-                  id: "MSITP010",
-                  name: "Print",
-                  param: {
-                    files: tmpArray,
-                  },
-                },
-              ],
-            });
-          }
-        }
-      },
-      [],
-    );
-
-    return (
-      <div className="grid grid-cols-[36%_64%] grid-rows-[10rem_10rem_1fr] gap-2">
-        <div className="row-span-3">
-          <CommonContainer
-            title="전체 리스트"
-            childrenTitle={
-              <div className="flex items-center w-[50%]">
-                <div className="mainInput">
-                  <CommonDropDown
-                    onClick={(r) => {
-                      setHrreqHrSelect(r?.["CODE_CODE"] || "");
-                      searchClick({
-                        type: "BEFORE",
-                        pgmId: pgmId,
-                        fromDate: fromDate,
-                        toDate: toDate,
-                        deptCode: deptCode,
-                        reqFlag: r?.["CODE_CODE"] || "",
-                        terminalCode: terminalCode,
-                        userName: userName,
-                        date: date,
-                        dateFlag: dateFlag,
-                      })
-                        .then((v) => setGrid1(v))
-                        .catch((v) => setGrid1([]));
-                    }}
-                    data={hrreqHr}
-                    dropHeight="10rem"
-                    header={commonHeader2}
-                    id="hrreqHr"
-                    inputKey={{
-                      key: "CODE_CODE",
-                      showKey: "0",
-                      value: hrreqHrSelect,
-                    }}
-                    title="필터"
-                    labelW="20%"
-                    find={true}
-                  />
-                </div>
-              </div>
-            }>
-            <TableCust2
-              body={grid1}
-              header={GRID1_BEFORE_HEADER}
-              height="34rem"
-              width="100%"
-              onClick={async (r) => {
-                setGrid1Select(r);
-                return false;
-              }}
-            />
-          </CommonContainer>
-        </div>
-        <CommonContainer title="스케줄 정보">
-          <TableCust2
-            body={grid2}
-            header={GRID2_HEADER}
-            height="5rem"
-            width="100%"
-          />
-        </CommonContainer>
-        <CommonContainer
-          title="OT 정보"
-          childrenTitle={
-            <div className="w-full grid grid-cols-[0.08fr_0.08fr]">
-              <div className="mainInput">
-                <Btn
-                  txt="신규"
-                  type="SAVE"
-                  onClick={() => {
-                    otInsert();
-                  }}
-                />
-              </div>
-              <div className="mainInput">
-                <Btn txt="삭제" type="DELETE" onClick={() => otDelete()} />
-              </div>
-            </div>
-          }>
-          {" "}
-          <TableCust2
-            body={grid3}
-            header={GRID3_HEADER}
-            onClick={async (v) => {
-              setGrid3Select(v);
-              return false;
-            }}
-            height="5rem"
-            width="100%"
-            rightMenu={[
-              { key: "CAPS", value: "캡스" },
-              { key: "HOLD_DOC", value: "보류 서류" },
-            ]}
-            rightClick={(k, r) => {
-              if (k === "CAPS") {
-                openModal({
-                  array: [
-                    {
-                      id: "WORK_HR_CAPS_SEARCH",
-                      name: "캡스조회",
-                      param: {
-                        ADD_DAY: r?.["ADD_DAY"] || "0",
-                        USER_ID: r?.["USER_ID"] || "",
-                        DATE: r?.["REQ_DATE"] || "",
-                        CAPS_START_TIME: r?.["CAPS_START_TIME"] || "XXXX",
-                        CAPS_END_TIME: r?.["CAPS_END_TIME"] || "XXXX",
-                        USER_SID: r?.["USER_SID"] || 0,
-                        SEQ: r?.["SEQ"] || 0,
-                      },
-                    },
-                  ],
-                });
-              }
-
-              if (k === "HOLD_DOC") {
-                if (r?.["IMG_FLAG"] !== "Y") {
-                  sendErr("서류가 없습니다.");
-                  return;
-                }
-                if (r !== undefined) {
-                  holdDocClick({
-                    r: r,
-                    type: "ALL",
-                  });
-                }
-              }
-            }}
-          />
-        </CommonContainer>
-        <CommonContainer title="LOG">
-          <TableCust2
-            body={grid4}
-            header={GRID4_HEADER}
-            height="13rem"
-            width="100%"
-          />
-        </CommonContainer>
-      </div>
-    );
-  },
-);
-
 const ApproveList = forwardRef<ReqHandle, SetProp>(
-  (
-    {
-      hrreq,
-      pgmId,
-      deptCode,
-      fromDate,
-      terminalCode,
-      toDate,
-      userName,
-      date,
-      dateFlag,
-    },
-    ref,
-  ) => {
+  ({ hrreq, pgmId, deptCode, terminalCode, userName, date }, ref) => {
     const [hrreqHr, setHrreqHr] = useState<TableRow[]>([]);
     const [hrreqHrSelect, setHrreqHrSelect] = useState("T");
 
     useEffect(() => {
-      const tmp = hrreq.filter((v) => v?.["VALUE4_CHAR"] === "Y");
-      setHrreqHr([{ CODE_CODE: "", CODE_NAME: "-" }, ...tmp]);
+      setHrreqHr([{ CODE_CODE: "", CODE_NAME: "-" }, ...hrreq]);
     }, [hrreq]);
 
     const [grid1, setGrid1] = useState<TableRow[]>([]);
     const grid1Ref = useRef<TableHandle>(null);
     const [grid1Select, setGrid1Select] = useState<TableRow>({});
 
-    const [otFlag, setOtFlag] = useState<boolean>(true);
+    const [otFlag, setOtFlag] = useState<boolean>(false);
+    const [name, setName] = useState("");
 
     useImperativeHandle(ref, () => ({
       search({ userNameP }) {
-        searchClick({
-          type: "APPR",
-          pgmId: pgmId,
-          fromDate: fromDate,
-          toDate: toDate,
-          deptCode: deptCode,
-          reqFlag: hrreqHrSelect,
-          terminalCode: terminalCode,
-          userName: userNameP,
-          date: date,
-          dateFlag: dateFlag,
-          otFlag: otFlag ? "Y" : "N",
-        })
-          .then((v) => {
-            setGrid1(v);
-          })
-          .catch((v) => setGrid1([]));
+        searchClick();
+      },
+      nameSend({ userNameP }) {
+        setName(String(userNameP ?? ""));
       },
     }));
 
+    const searchClick = useCallback(async () => {
+      if (!deptCode) {
+        sendErr("부서를 선택해주세요");
+        return [];
+      }
+
+      const map = new Map<string, any>();
+      map.set("type", "APPR");
+      map.set("reqFlag", hrreqHrSelect || "");
+      map.set("deptCode", deptCode || "");
+      map.set("terminalCode", terminalCode || "");
+      map.set("date", date);
+      map.set("userName", "");
+      map.set("otFlag", otFlag ? "Y" : "N");
+
+      sendLoading(true);
+
+      const ret = await getApi<Record<number, TableRow[]>>({
+        baseUrl: "INFRA",
+        method: "POST",
+        url: `/work/getWorkL010_008`,
+        pgmId: pgmId,
+        sucFlag: true,
+        params: map,
+      });
+
+      sendLoading(false);
+
+      if (ret.ok) {
+        if (ret.data?.[0]) {
+          setGrid1(ret.data[0]);
+          return;
+        }
+      }
+
+      setGrid1([]);
+    }, [deptCode, userName, terminalCode, date, hrreqHrSelect, otFlag]);
     const compClick = useCallback(async () => {
       const tmp = grid1Ref.current?.getChk();
 
@@ -1692,23 +715,7 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
         sendLoading(false);
 
         if (ret.ok) {
-          await searchClick({
-            type: "APPR",
-            pgmId: pgmId,
-            fromDate: fromDate,
-            toDate: toDate,
-            deptCode: deptCode,
-            reqFlag: hrreqHrSelect,
-            terminalCode: terminalCode,
-            userName: userName,
-            date: date,
-            dateFlag: dateFlag,
-            otFlag: otFlag ? "Y" : "N",
-          })
-            .then((v) => {
-              setGrid1(v);
-            })
-            .catch((v) => setGrid1([]));
+          await searchClick();
         }
       } else {
         sendErr("선택한 항목이 없습니다.");
@@ -1717,13 +724,10 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
     }, [
       grid1Ref.current,
       hrreqHrSelect,
-      fromDate,
-      toDate,
       deptCode,
       terminalCode,
       userName,
       date,
-      dateFlag,
       otFlag,
     ]);
 
@@ -1755,23 +759,7 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
         sendLoading(false);
 
         if (ret.ok) {
-          searchClick({
-            type: "APPR",
-            pgmId: pgmId,
-            fromDate: fromDate,
-            toDate: toDate,
-            deptCode: deptCode,
-            reqFlag: hrreqHrSelect,
-            terminalCode: terminalCode,
-            userName: userName,
-            date: date,
-            dateFlag: dateFlag,
-            otFlag: otFlag ? "Y" : "N",
-          })
-            .then((v) => {
-              setGrid1(v);
-            })
-            .catch((v) => setGrid1([]));
+          searchClick();
         }
       } else {
         sendErr("선택한 항목이 없습니다.");
@@ -1780,13 +768,10 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
     }, [
       grid1Ref.current,
       hrreqHrSelect,
-      fromDate,
-      toDate,
       deptCode,
       terminalCode,
       userName,
       date,
-      dateFlag,
     ]);
 
     const holdDocClick = useCallback(
@@ -1833,6 +818,18 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
       [],
     );
 
+    const filteredGrid1 = useMemo(() => {
+      const keyword = name.trim().toLowerCase();
+
+      if (!keyword) return grid1;
+
+      return grid1.filter((row) =>
+        String(row.USER_NAME ?? "")
+          .toLowerCase()
+          .includes(keyword),
+      );
+    }, [grid1, name]);
+
     return (
       <div className="grid grid-rows-[10rem_10rem_1fr] gap-2">
         <div>
@@ -1844,21 +841,6 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                   <CommonDropDown
                     onClick={(r) => {
                       setHrreqHrSelect(r?.["CODE_CODE"] || "");
-                      searchClick({
-                        type: "APPR",
-                        pgmId: pgmId,
-                        fromDate: fromDate,
-                        toDate: toDate,
-                        deptCode: deptCode,
-                        reqFlag: r?.["CODE_CODE"] || "",
-                        terminalCode: terminalCode,
-                        userName: userName,
-                        date: date,
-                        dateFlag: dateFlag,
-                        otFlag: otFlag ? "Y" : "N",
-                      })
-                        .then((v) => setGrid1(v))
-                        .catch((v) => setGrid1([]));
                     }}
                     data={hrreqHr}
                     dropHeight="10rem"
@@ -1882,17 +864,21 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn txt="검토완료" type="SAVE" onClick={() => compClick()} />
+                  <BtnCust
+                    txt="검토완료"
+                    type="SAVE"
+                    onClick={() => compClick()}
+                  />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="검토취소"
                     type="DELETE"
                     onClick={() => cancelClick()}
                   />
                 </div>
                 <div className="mainInput">
-                  <Btn
+                  <BtnCust
                     txt="OT 반려"
                     type="NONE"
                     onClick={() => {
@@ -1900,6 +886,7 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                         sendErr("선택한행이 없습니다.");
                         return;
                       }
+
                       openModal({
                         array: [
                           {
@@ -1924,522 +911,71 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                 </div>
               </div>
             }>
-            <TableCust2
-              body={grid1}
-              header={GRID1_APPR_HEADER}
-              height="34rem"
-              width="100%"
-              onClick={async (r) => {
-                setGrid1Select(r);
-                return false;
-              }}
-              rightMenu={[
-                { key: "HOLD_DOC", value: "서류확인" },
-                { key: "CAPS", value: "캡스확인" },
-              ]}
-              rightClick={(k, r) => {
-                if (k === "HOLD_DOC" && r !== undefined) {
-                  holdDocClick({ r: r, type: "ALL" });
-                }
-                if (k === "CAPS") {
-                  if (r?.["DETAIL_STATUS"] === "C") {
-                    sendErr("검토완료상태에서는 캡스 수정이 불가능합니다.");
-                  } else {
-                    openModal({
-                      array: [
-                        {
-                          id: "WORK_HR_CAPS",
-                          name: "캡스조회",
-                          param: {
-                            ADD_DAY: r?.["ADD_DAY"] || "0",
-                            USER_ID: r?.["USER_ID"] || "",
-                            DATE: r?.["REQ_DATE"] || "",
-                            CAPS_START_TIME: r?.["CAPS_START_TIME"] || "XXXX",
-                            CAPS_END_TIME: r?.["CAPS_END_TIME"] || "XXXX",
-                            USER_SID: r?.["USER_SID"] || 0,
-                            SEQ: r?.["SEQ"] || 0,
-                          },
+            <div>
+              <TableCust2
+                body={filteredGrid1}
+                header={GRID1_APPR_HEADER}
+                height="34rem"
+                width="100%"
+                doubleClick={(v) => {
+                  openModal({
+                    array: [
+                      {
+                        id: "WORK_HR_DETAIL",
+                        name: "세부내역",
+                        param: {
+                          REQ_DATE: String(v?.["REQ_DATE"] || "").replaceAll(
+                            "-",
+                            "",
+                          ),
+                          USER_SID: v?.["USER_SID"] || 0,
+                          SEQ: v?.["SEQ"] || 0,
                         },
-                      ],
-                    });
-                  }
-                }
-              }}
-              batch={true}
-              ref={grid1Ref}
-            />
-          </CommonContainer>
-        </div>
-      </div>
-    );
-  },
-);
-
-const SchList = forwardRef<ReqHandle, SetProp>(
-  (
-    {
-      hrreq,
-      pgmId,
-      deptCode,
-      fromDate,
-      terminalCode,
-      toDate,
-      userName,
-      date,
-      dateFlag,
-      onClick,
-    },
-    ref,
-  ) => {
-    useEffect(() => {
-      setDayLenth(getInt(moment(date).endOf("month").format("DD")));
-    }, [date]);
-    const [dayLength, setDayLenth] = useState(
-      getInt(moment().endOf("month").format("DD")),
-    );
-    const [grid1, setGrid1] = useState<TableRow[]>([]);
-    const [grid1Dt, setGrid1Dt] = useState<
-      Record<number, Record<string, TableRow[]>>
-    >({});
-
-    const [orgGrid1, setOrgGrid1] = useState<TableRow[]>([]);
-    const [orgGrid1Dt, setOrgGrid1Dt] = useState<
-      Record<number, Record<string, TableRow[]>>
-    >({});
-
-    useImperativeHandle(ref, () => ({
-      search({ userNameP }) {
-        searchClick(userNameP);
-      },
-      nameSend({ userNameP }) {
-        if (userNameP) {
-          var tmpArray: TableRow[] = [];
-          var tmp: Record<number, Record<string, TableRow[]>> = {};
-
-          Object.values(orgGrid1).forEach((v) => {
-            if (String(v?.["USER_NAME"] || "").includes(userNameP)) {
-              if (v?.["USER_SID"]) {
-                tmpArray.push(v);
-                tmp[v["USER_SID"]] = orgGrid1Dt[v["USER_SID"]];
-              }
-            }
-          });
-
-          if (Object.keys(tmp).length === 0) {
-            setGrid1(orgGrid1);
-            setGrid1Dt(orgGrid1Dt);
-          } else {
-            setGrid1(tmpArray);
-            setGrid1Dt(tmp);
-          }
-        } else {
-          setGrid1(orgGrid1);
-          setGrid1Dt(orgGrid1Dt);
-        }
-      },
-    }));
-
-    async function searchClick(userName: string) {
-      const code = deptCode;
-
-      if (!code) {
-        sendErr("부서를 선택해주세요");
-        return;
-      }
-      sendLoading(true);
-      const res = await getApi<Record<number, TableRow[]>>({
-        baseUrl: "INFRA",
-        method: "GET",
-        url: `/work/getWorkM010_002?date=${date}&deptCode=${code}&terminalCode=${terminalCode}&approveFlag=`,
-        pgmId: pgmId,
-      });
-      sendLoading(false);
-
-      if (res.ok) {
-        if (res.data?.[0] && res.data?.[1]) {
-          setGrid1(res.data[0]);
-          setOrgGrid1(res.data[0]);
-          const tmp: Record<number, Record<string, TableRow[]>> = {};
-
-          res.data[1].forEach((r1) => {
-            if (r1?.["USER_SID"] && r1?.["DAY"] && r1?.["SEQ"] !== undefined) {
-              const userTmp = r1["USER_SID"];
-              if (tmp?.[userTmp]) {
-                const dayTmp = r1["DAY"];
-                if (tmp[userTmp]?.[dayTmp]) {
-                  const seqTmp = tmp[userTmp][dayTmp].find(
-                    (st) => st?.["SEQ"] === r1["SEQ"],
-                  );
-                  if (seqTmp) {
-                    Object.assign(seqTmp, r1);
-                  } else {
-                    tmp[userTmp][dayTmp].push(r1);
-                  }
-                } else {
-                  tmp[userTmp] = {
-                    ...tmp[userTmp],
-                    [dayTmp]: [r1],
-                  };
-                }
-              } else {
-                tmp[userTmp] = {
-                  [r1["DAY"]]: [r1],
-                };
-              }
-            }
-          });
-
-          if (userName) {
-            var tmpArray: TableRow[] = [];
-            var tmp2: Record<number, Record<string, TableRow[]>> = {};
-
-            Object.values(res.data[0]).forEach((v) => {
-              if (String(v?.["USER_NAME"] || "").includes(userName)) {
-                if (v?.["USER_SID"]) {
-                  tmpArray.push(v);
-                  tmp2[v["USER_SID"]] = tmp[v["USER_SID"]];
-                }
-              }
-            });
-
-            if (Object.keys(tmp2).length === 0) {
-              setGrid1(res.data[0]);
-              setGrid1Dt(tmp);
-            } else {
-              setGrid1(tmpArray);
-              setGrid1Dt(tmp2);
-            }
-          } else {
-            setGrid1Dt(tmp);
-            setOrgGrid1Dt(tmp);
-          }
-
-          return;
-        }
-      }
-      setGrid1([]);
-      setGrid1Dt({});
-      setOrgGrid1([]);
-      setOrgGrid1Dt({});
-    }
-
-    const filterColor = (r: TableRow) => {
-      var color = "bg-white";
-
-      if (r?.["OT_APPROVE_FLAG"] === "Y" && r?.["WORK_TYPE_CODE"] === "X") {
-        color = "bg-red-300";
-      }
-
-      return color;
-    };
-
-    return (
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-col gap-2 border border-gray-300 rounded-md">
-          <div className="flex items-center gap-2 py-[0.5rem] px-[1.5rem] bg-gray-300 shadow-xs">
-            <TbExclamationCircle className="text-red-700 text-sm" />
-            <span className="font-bold text-xs">상태 표시 안내</span>
-          </div>
-          <div className="flex items-center mx-[1.5rem]">
-            <div className="grid grid-cols-10 gap-x-3 items-center">
-              {hrreq.map((hv, i) => {
-                return (
-                  <div key={i} className="flex gap-2 items-center mainInput">
-                    <div
-                      className="size-3 shrink-0"
-                      style={{
-                        backgroundColor: hv?.["VALUE5_CHAR"],
-                      }}
-                    />
-                    <span className="text-nowrap">
-                      {hv?.["CODE_NAME2"] || ""}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-        <div
-          className="rounded-md h-[34rem] w-full overflow-x-auto"
-          style={{ scrollbarGutter: "stable" }}>
-          {/* 헤더 */}
-          <div
-            className={`sticky top-0 z-10 grid items-center border-b-2 border-x-2 border-slate-200 py-[0.1%] h-[2.5rem] bg-[#1F2A44] rounded-t-md shadow-xs`}
-            style={{
-              gridTemplateColumns: `50px 140px repeat(${dayLength},70px) 60px 60px 60px 60px`,
-              width: "max-content",
-              minWidth: "100%",
-            }}>
-            <div
-              className="font-bold text-xs border-r-2 border-slate-300 flex flex-col items-center justify-center h-full text-slate-200"
-              style={{
-                position: "sticky",
-                left: "0px",
-                backgroundColor: "#1F2A44",
-              }}>
-              <div className="text-center">순 번</div>
-            </div>
-            <div
-              style={{
-                position: "sticky",
-                left: "50px",
-                backgroundColor: "#1F2A44",
-              }}
-              className="font-bold text-xs border-r-2 border-slate-300 flex flex-col gap-y-1 h-full justify-center w-full text-slate-200">
-              <div className="text-center">이름 : 아이디</div>
-            </div>
-            {Array.from(
-              {
-                length: dayLength,
-              },
-              (_, i) => {
-                const m = dayjs(date)
-                  .locale("ko")
-                  .date(i + 1);
-                const dayName = m.format("ddd");
-
-                var color = "text-slate-200";
-
-                if (m.day() === 0) {
-                  color = "text-[#C92F34]";
-                } else if (m.day() === 6) {
-                  color = "text-blue-500";
-                } else {
-                }
-
-                return (
-                  <div
-                    className={`flex flex-col px-[0.5%] justify-center font-bold text-xs ${color} ${i === dayLength - 1 ? "" : "border-r-2 border-slate-300"} h-full`}
-                    key={i}>
-                    <div className="text-center">{i + 1}</div>
-                    <div className="text-center">{dayName}</div>
-                  </div>
-                );
-              },
-            )}
-            <div
-              style={{ position: "sticky", right: "180px" }}
-              className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-              휴무일수
-            </div>
-            <div
-              style={{ position: "sticky", right: "120px" }}
-              className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-              사용휴무
-            </div>
-            <div
-              style={{ position: "sticky", right: "60px" }}
-              className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-              사용연차
-            </div>
-            <div
-              style={{ position: "sticky", right: "0px" }}
-              className="font-bold z-[30] text-xs border-r-2 bg-[#1F2A44] border-slate-300 flex items-center justify-center h-full text-slate-200">
-              잔여연차
-            </div>
-          </div>
-          {/* 바디 */}
-          <div
-            className="border-x-2 border-slate-200"
-            style={{ width: "max-content", minWidth: "100%" }}>
-            {grid1.map((v, i) => (
-              <div
-                key={i}
-                className={`grid items-center border-b-2 border-slate-500 ${i % 2 === 0 ? "bg-[#EEF3F8]" : "bg-[#D6E6F0]"} duration-300 origin-top h-[4.5rem] `}
-                style={{
-                  gridTemplateColumns: `50px 140px repeat(${dayLength},70px) 60px 60px 60px 60px`,
-                  width: "max-content",
-                  minWidth: "100%",
-                }}>
-                <div
-                  style={{
-                    position: "sticky",
-                    left: "0px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="text-center flex flex-col gap-x-1 items-center justify-center w-full h-full">
-                  <div className="flex gap-x-1">
-                    {" "}
-                    <span className="h-full flex items-center">{i + 1}</span>
-                  </div>
-                </div>
-                <div
-                  style={{
-                    position: "sticky",
-                    left: "50px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="flex flex-col border-r-2 border-slate-400 gap-y-1 h-full items-center justify-center w-full px-[4%]">
-                  <div className="mainInput">
-                    <CommonInput
-                      id={`userId`}
-                      value={`${v["USER_NAME"]} : ${v["USER_ID"]}`}
-                      read={true}
-                    />
-                  </div>
-                </div>
-                {Array.from(
-                  {
-                    length: dayLength,
-                  },
-                  (_, idx) => {
-                    return (
-                      <div
-                        className={`flex flex-col h-full items-center justify-center px-[5%]  gap-y-1 cursor-pointer rounded-md hover:bg-gray-300`}
-                        key={`${i}${idx}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onClick?.({
-                            USER_NAME: v["USER_NAME"],
-                            DATE:
-                              date +
-                              String(
-                                grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                  "DAY"
-                                ] ?? "",
-                              ).padStart(2, "0"),
-                          });
-                        }}>
-                        <div
-                          className={`flex w-[70%] rounded-md border-2 items-center justify-center gap-x-1 ${
-                            !grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                              "DETAIL_STATUS"
-                            ]
-                              ? "border-transparent"
-                              : `border-${
-                                  hrreq.find(
-                                    (fv) =>
-                                      fv?.["CODE_CODE"] ===
-                                      grid1Dt?.[v["USER_SID"]]?.[
-                                        idx + 1
-                                      ]?.[0]?.["DETAIL_STATUS"],
-                                  )?.["VALUE5_CHAR"]
-                                }`
-                          }`}
-                          style={{
-                            borderColor: hrreq.find(
-                              (fv) =>
-                                fv?.["CODE_CODE"] ===
-                                grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                  "DETAIL_STATUS"
-                                ],
-                            )?.["VALUE5_CHAR"]
-                              ? hrreq.find(
-                                  (fv) =>
-                                    fv?.["CODE_CODE"] ===
-                                    grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                      "DETAIL_STATUS"
-                                    ],
-                                )?.["VALUE5_CHAR"]
-                              : "transparent",
-                          }}></div>
-                        <div
-                          className={`w-full mainInput flex items-center rounded-md border border-gray-300 ${filterColor(grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0])} px-3 py-1
-              focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                          }}>
-                          <input
-                            className="w-full h-full text-left focus:outline-none"
-                            readOnly={true}
-                            value={
-                              grid1Dt?.[v["USER_SID"]]?.[idx + 1]?.[0]?.[
-                                "WORK_NAME"
-                              ] || ""
-                            }
-                          />
-                        </div>
-                      </div>
-                    );
-                  },
-                )}
-
-                <div
-                  style={{
-                    position: "sticky",
-                    right: "180px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="flex items-center h-full">
-                  <div className="mainInput">
-                    <CommonInput
-                      id={`holiday${i}`}
-                      value={v["HOLIDAY"]}
-                      read={true}
-                    />
-                  </div>
-                </div>
-                <div
-                  style={{
-                    position: "sticky",
-                    right: "120px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="flex items-center h-full">
-                  <div className="mainInput">
-                    <CommonInput
-                      id={`holiMinus${i}`}
-                      value={v["HOLIDAY_USE"] || "0"}
-                      read={true}
-                    />
-                  </div>
-                </div>
-                <div
-                  style={{
-                    position: "sticky",
-                    right: "60px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="flex items-center h-full">
-                  <div className="mainInput">
-                    <CommonInput
-                      id={`USE_ANN${i}`}
-                      read={true}
-                      value={v["ANN_DAY"] || "0"}
-                    />
-                  </div>
-                </div>
-                <div
-                  style={{
-                    position: "sticky",
-                    right: "0px",
-                    backgroundColor: i % 2 === 0 ? "#EEF3F8" : "#D6E6F0",
-                  }}
-                  className="flex items-center h-full"></div>
-              </div>
-            ))}
-          </div>
-          {/* 푸터 */}
-          <div
-            className="sticky bottom-0 z-30 h-[2rem] flex min-w-max"
-            style={{
-              background: "#E4E4E4",
-            }}>
-            <div
-              className="grid items-center"
-              style={{
-                gridTemplateColumns: `50px 140px repeat(${dayLength},70px) 60px 60px 60px 60px`,
-                width: "max-content",
-                minWidth: "100%",
-              }}>
-              <div
-                style={{
-                  position: "sticky",
-                  left: "0px",
+                      },
+                    ],
+                  });
                 }}
-                className="flex items-center h-full"
+                onClick={async (r) => {
+                  setGrid1Select(r);
+                  return false;
+                }}
+                rightMenu={[
+                  { key: "HOLD_DOC", value: "서류확인" },
+                  { key: "CAPS", value: "캡스확인" },
+                ]}
+                rightClick={(k, r) => {
+                  if (k === "HOLD_DOC" && r !== undefined) {
+                    holdDocClick({ r: r, type: "ALL" });
+                  }
+                  if (k === "CAPS") {
+                    if (r?.["DETAIL_STATUS"] === "C") {
+                      sendErr("검토완료상태에서는 캡스 수정이 불가능합니다.");
+                    } else {
+                      openModal({
+                        array: [
+                          {
+                            id: "WORK_HR_CAPS",
+                            name: "캡스조회",
+                            param: {
+                              ADD_DAY: r?.["ADD_DAY"] || "0",
+                              USER_ID: r?.["USER_ID"] || "",
+                              DATE: r?.["REQ_DATE"] || "",
+                              CAPS_START_TIME: r?.["CAPS_START_TIME"] || "XXXX",
+                              CAPS_END_TIME: r?.["CAPS_END_TIME"] || "XXXX",
+                              USER_SID: r?.["USER_SID"] || 0,
+                              SEQ: r?.["SEQ"] || 0,
+                            },
+                          },
+                        ],
+                      });
+                    }
+                  }
+                }}
+                batch={true}
+                ref={grid1Ref}
               />
-              <div
-                style={{
-                  position: "sticky",
-                  left: "120px",
-                }}
-                className="flex items-center h-full">
-                {Object.keys(grid1).length}
-              </div>
             </div>
-          </div>
+          </CommonContainer>
         </div>
       </div>
     );
@@ -2498,21 +1034,7 @@ const NIGHT_GRID1_HEADER: TableHeaderType[] = [
 ];
 
 const NightList = forwardRef<ReqHandle, SetProp>(
-  (
-    {
-      hrreq,
-      pgmId,
-      deptCode,
-      fromDate,
-      terminalCode,
-      toDate,
-      userName,
-      date,
-      dateFlag,
-      onClick,
-    },
-    ref,
-  ) => {
+  ({ hrreq, pgmId, deptCode, terminalCode, userName, date, onClick }, ref) => {
     useImperativeHandle(ref, () => ({
       search({ userNameP }) {
         searchClick(userNameP);
@@ -2525,9 +1047,7 @@ const NightList = forwardRef<ReqHandle, SetProp>(
     const searchClick = useCallback(
       async (name: string) => {
         const params = new URLSearchParams({
-          monFlag: dateFlag ? "Y" : "N",
-          startDate: dateFlag ? toDate : date,
-          endDate: dateFlag ? fromDate : "",
+          startDate: date,
           teamCode: deptCode,
           terminalCode: terminalCode,
           userName: name,
@@ -2551,7 +1071,7 @@ const NightList = forwardRef<ReqHandle, SetProp>(
         }
         setGrid1([]);
       },
-      [dateFlag, fromDate, toDate, deptCode, terminalCode, filterSelect, pgmId],
+      [deptCode, terminalCode, filterSelect, pgmId],
     );
 
     const approveClick = useCallback(async () => {
@@ -2699,7 +1219,7 @@ const NightList = forwardRef<ReqHandle, SetProp>(
                 />
               </div>
               <div className="mainInput">
-                <Btn
+                <BtnCust
                   txt="검토완료"
                   type="SAVE"
                   onClick={() => {
@@ -2708,7 +1228,7 @@ const NightList = forwardRef<ReqHandle, SetProp>(
                 />
               </div>
               <div className="mainInput">
-                <Btn
+                <BtnCust
                   txt="검토취소"
                   type="DELETE"
                   onClick={() => {
@@ -2746,6 +1266,688 @@ const NightList = forwardRef<ReqHandle, SetProp>(
             }}
           />
         </CommonContainer>
+      </div>
+    );
+  },
+);
+
+type SelectType = "DAY" | "USER";
+
+type Selection = Record<SelectType, Set<string>>;
+
+const cellClass = `min-w-0 flex items-center justify-center border-r border-b border-slate-300`;
+const cellClassB =
+  "min-w-0 flex items-center justify-center border-r border-b-2 border-r-slate-300 border-b-slate-500";
+const headerCellClass = `${cellClass} font-bold text-xs`;
+
+const summary = [
+  { key: "HOLIDAY", title: "휴무", sub: "일수" },
+  { key: "HOLIDAY_USE", title: "사용", sub: "휴무" },
+  { key: "HOLIDAY_MINUS", title: "잔여", sub: "휴무" },
+  { key: "NEXT_HOLIDAY_MINUS", title: "이월", sub: "반영" },
+  { key: "ANN_DAY", title: "사용", sub: "연차" },
+] as const;
+
+type SortKey = (typeof summary)[number]["key"];
+
+type SummarySort = {
+  key: SortKey;
+  direction: "ASC" | "DESC";
+};
+
+const isTypeMatch = (dropSelect: string, type: unknown) => {
+  switch (dropSelect) {
+    case "A":
+      return type === "F";
+
+    case "B":
+      return type === "C";
+
+    case "C":
+      return type === "F" || type === "C";
+
+    default:
+      return false;
+  }
+};
+
+const BeSchList = forwardRef<ReqHandle, SetProp>(
+  ({ hrreq, pgmId, deptCode, terminalCode, userName, date, onClick }, ref) => {
+    const [grid1, setGrid1] = useState<TableRow[]>([]);
+    const [grid2, setGrid2] = useState<TableRow[]>([]);
+    const [grid3, setGrid3] = useState<TableRow[]>([]);
+    const [page, setPage] = useState(1);
+    const [nameFilter, setNameFilter] = useState("");
+    const [sort, setSort] = useState<SummarySort | null>(null);
+    const [time, setTime] = useState("");
+
+    const [pageSize, setPageSize] = useState(10);
+    const pageGroupSize = 10;
+
+    const [selection, setSelection] = useState<Selection>({
+      DAY: new Set(),
+      USER: new Set(),
+    });
+
+    const [showSelectedOnly, setShowSelectedOnly] = useState(false);
+    const [dropSelect, setDropSelect] = useState("C");
+
+    useImperativeHandle(ref, () => ({
+      search({ userNameP }) {
+        setNameFilter(String(userNameP ?? userName ?? ""));
+        setPage(1);
+        setSort(null);
+        searchClick();
+      },
+      nameSend({ userNameP }) {
+        setNameFilter(String(userNameP ?? ""));
+        setPage(1);
+      },
+      timeSend(time) {
+        setTime(time);
+      },
+      flagSend(flag) {
+        setShowSelectedOnly(flag);
+        setPage(1);
+        setSort(null);
+      },
+      dropSend(select) {
+        if (select === "C") {
+          setPageSize(10);
+        } else {
+          setPageSize(20);
+        }
+        setDropSelect(select);
+        setPage(1);
+        setSort(null);
+      },
+    }));
+
+    // 이름 필터링
+    const filteredGrid2 = useMemo(() => {
+      const keyword = nameFilter.trim().toLowerCase();
+
+      return grid2.filter((v) => {
+        if (!isTypeMatch(dropSelect, v.TYPE)) {
+          return false;
+        }
+
+        const nameMatch =
+          keyword !== "" &&
+          String(v.USER_NAME ?? "")
+            .toLowerCase()
+            .includes(keyword);
+
+        const userSelected = selection.USER.has(String(v.USER_SID));
+
+        if (showSelectedOnly) {
+          if (selection.USER.size === 0) {
+            return !keyword || nameMatch;
+          }
+
+          return userSelected || nameMatch;
+        }
+
+        return !keyword || nameMatch;
+      });
+    }, [grid2, nameFilter, selection.USER, showSelectedOnly, dropSelect]);
+
+    // 집계 항목 정렬: 필터링한 전체 목록을 정렬한 후 페이지 분할
+    const sortedGrid2 = useMemo(() => {
+      const userMap = new Map<string, TableRow[]>();
+
+      for (const row of filteredGrid2) {
+        const key = String(row.USER_SID);
+
+        if (!userMap.has(key)) {
+          userMap.set(key, []);
+        }
+
+        userMap.get(key)!.push(row);
+      }
+
+      const users = Array.from(userMap.values());
+
+      // 예정(F) → 최신(C) 순서로 정렬
+      users.forEach((rows) => {
+        rows.sort((a, b) => {
+          const aOrder = a.TYPE === "F" ? 0 : 1;
+          const bOrder = b.TYPE === "F" ? 0 : 1;
+
+          return aOrder - bOrder;
+        });
+      });
+
+      if (!sort) return users;
+
+      const { key, direction } = sort;
+      const sign = direction === "ASC" ? 1 : -1;
+
+      const getNumber = (value: unknown): number => {
+        const num = Number(value ?? 0);
+        return Number.isFinite(num) ? num : 0;
+      };
+
+      return users.sort((a, b) => {
+        // 전체 비교 시 최신 데이터를 기준으로 정렬
+        const rowA = a.find((v) => v.TYPE === "C") ?? a[0];
+        const rowB = b.find((v) => v.TYPE === "C") ?? b[0];
+
+        return (getNumber(rowA[key]) - getNumber(rowB[key])) * sign;
+      });
+    }, [filteredGrid2, sort]);
+
+    // 전체 페이지 수 및 현재 페이지 보정
+    const totalPage = Math.max(1, Math.ceil(sortedGrid2.length / pageSize));
+    const currentPage = Math.min(page, totalPage);
+
+    // 페이지 그룹 계산
+    const startPage =
+      Math.floor((currentPage - 1) / pageGroupSize) * pageGroupSize + 1;
+
+    const endPage = Math.min(startPage + pageGroupSize - 1, totalPage);
+
+    const pageNumbers = Array.from(
+      { length: endPage - startPage + 1 },
+      (_, i) => startPage + i,
+    );
+
+    // 필터/선택 변경으로 페이지가 줄어들면 현재 페이지 보정
+    useEffect(() => {
+      setPage((prev) => Math.min(prev, totalPage));
+    }, [totalPage]);
+
+    // 현재 페이지 데이터
+    const pageGrid2 = useMemo(() => {
+      const start = (currentPage - 1) * pageSize;
+
+      return sortedGrid2.slice(start, start + pageSize);
+    }, [sortedGrid2, currentPage]);
+
+    // 1. 날짜별 표시 정보 생성
+    const calendar = useMemo(() => {
+      return grid1.map((v) => {
+        const day = Number(v.CALENDAR_DATE);
+        const week = Number(v.WEEK_DAY);
+        const isSaturday = week === 7;
+        const isHoliday = week === 1 || Boolean(v.HOLIDAY_CODE);
+
+        return {
+          day,
+          week,
+          weekName: String(v.WEEK_DAY_STR ?? ""),
+          headerColor: isSaturday
+            ? "text-blue-300"
+            : isHoliday
+              ? "text-red-300"
+              : "text-slate-100",
+          bodyColor: isSaturday ? "bg-blue-50" : isHoliday ? "bg-red-50" : "",
+        };
+      });
+    }, [grid1]);
+
+    const filteredCalendar = useMemo(() => {
+      if (!showSelectedOnly || selection.DAY.size === 0) {
+        return calendar;
+      }
+
+      return calendar.filter((v) => selection.DAY.has(String(v.day)));
+    }, [calendar, selection.DAY, showSelectedOnly]);
+
+    // 2. 전체 열 구성
+    const dayCount = filteredCalendar.length || 31;
+
+    const gridTemplateColumns = `80px 50px repeat(${dayCount}, minmax(0, 1fr)) repeat(${summary.length}, minmax(0, 1.2fr))`;
+
+    // 3. 사용자별, 날짜별 근무 데이터 생성
+    const workMap = useMemo(() => {
+      const map = new Map<string, TableRow>();
+
+      for (const row of grid3) {
+        if (!isTypeMatch(dropSelect, row.TYPE)) {
+          continue;
+        }
+
+        const key = `${row.USER_SID}_${Number(row.DAY)}_${row.TYPE}`;
+
+        if (!map.has(key)) {
+          map.set(key, row);
+        }
+      }
+
+      return map;
+    }, [grid3, dropSelect]);
+    const searchClick = useCallback(async () => {
+      if (!deptCode) {
+        sendErr("부서를 선택해주세요");
+        return;
+      }
+
+      const map = new Map<string, any>();
+      map.set("type", "BFSCH");
+      map.set("reqFlag", "");
+      map.set("deptCode", deptCode || "");
+      map.set("terminalCode", terminalCode || "");
+      map.set("date", date);
+      map.set("userName", userName || "");
+      map.set("otFlag", "N");
+
+      sendLoading(true);
+
+      const ret = await getApi<Record<number, TableRow[]>>({
+        baseUrl: "INFRA",
+        method: "POST",
+        url: `/work/getWorkL010_008`,
+        pgmId: pgmId,
+        sucFlag: true,
+        params: map,
+      });
+
+      sendLoading(false);
+
+      if (ret.ok) {
+        setGrid1(ret.data?.[0] ?? []);
+        setGrid2(ret.data?.[1] ?? []);
+        setGrid3(ret.data?.[2] ?? []);
+        setPage(1);
+      }
+    }, [deptCode, userName, terminalCode, date, pgmId]);
+
+    const isSelected = (type: SelectType, value: string) => {
+      return selection[type].has(value);
+    };
+
+    const changePage = (nextPage: number) => {
+      if (nextPage < 1 || nextPage > totalPage || nextPage === currentPage)
+        return;
+
+      setPage(nextPage);
+    };
+
+    const changeSort = (key: SortKey) => {
+      setSort((prev) => ({
+        key,
+        direction:
+          prev?.key === key && prev.direction === "ASC" ? "DESC" : "ASC",
+      }));
+
+      setPage(1);
+    };
+
+    const addSelection = (type: SelectType, value: string) => {
+      setSelection((prev) => ({
+        ...prev,
+        [type]: new Set([...prev[type], value]),
+      }));
+    };
+
+    const removeSelection = (type: SelectType, value: string) => {
+      setSelection((prev) => {
+        const next = new Set(prev[type]);
+
+        next.delete(value);
+
+        return {
+          ...prev,
+          [type]: next,
+        };
+      });
+    };
+
+    const handleClick = () => {
+      setSelection((prev) => ({
+        ...prev,
+        DAY: new Set<string>(),
+      }));
+    };
+
+    const isBetween = (
+      start: string | undefined,
+      end: string | undefined,
+      time: string,
+      baseDate: string,
+      addDay: number = 0,
+      targetDate: string = baseDate,
+    ): boolean => {
+      if (!start || !end || !time) return false;
+
+      const startDateTime = moment(baseDate + start, "YYYYMMDDHHmm", true);
+
+      const endDateTime = moment(baseDate + end, "YYYYMMDDHHmm", true).add(
+        addDay,
+        "days",
+      );
+
+      const targetDateTime = moment(targetDate + time, "YYYYMMDDHHmm", true);
+
+      if (
+        !startDateTime.isValid() ||
+        !endDateTime.isValid() ||
+        !targetDateTime.isValid()
+      )
+        return false;
+
+      return targetDateTime.isBetween(
+        startDateTime,
+        endDateTime,
+        undefined,
+        "[]",
+      );
+    };
+
+    return (
+      <div className="flex h-full w-full min-w-0 min-h-0 flex-col overflow-hidden rounded-md border border-slate-300">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* 헤더 */}
+          <div className="sticky top-0 z-30 bg-[#1F2A44]">
+            <div
+              className="grid"
+              style={{
+                gridTemplateColumns,
+                gridTemplateRows: "25px 25px",
+              }}>
+              {/* 일자 */}
+              <div
+                onClick={handleClick}
+                className={`${headerCellClass} text-slate-100 cursor-pointer hover:bg-slate-600 select-none`}
+                style={{ gridColumn: 1, gridRow: 1 }}
+                title="일자 선택 초기화">
+                일자
+              </div>
+
+              {/* 성명 */}
+              <div
+                onClick={() =>
+                  setSelection((prev) => ({
+                    ...prev,
+                    USER: new Set<string>([]),
+                  }))
+                }
+                className={`${headerCellClass} text-slate-100 cursor-pointer hover:bg-slate-600 select-none`}
+                style={{ gridColumn: 1, gridRow: 2 }}
+                title="성명 선택 초기화">
+                성명
+              </div>
+
+              <div
+                className={`${headerCellClass} text-slate-100 `}
+                style={{ gridColumn: 2, gridRow: "1 / span 2" }}>
+                구분
+              </div>
+
+              {/* 날짜 및 요일 */}
+              {filteredCalendar.map((v, i) => {
+                const tmp = String(v.day);
+                const selected = isSelected("DAY", tmp);
+
+                return (
+                  <React.Fragment key={v.day}>
+                    <div
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (selected) {
+                          removeSelection("DAY", tmp);
+                        } else {
+                          addSelection("DAY", tmp);
+                        }
+                      }}
+                      className={`${headerCellClass} cursor-cell ${v.headerColor} select-none ${
+                        selected ? "bg-blue-600" : ""
+                      }`}
+                      style={{
+                        gridColumn: i + 3,
+                        gridRow: 1,
+                      }}>
+                      {v.day}
+                    </div>
+
+                    <div
+                      className={`${headerCellClass} ${v.headerColor} ${
+                        selected ? "bg-blue-600" : ""
+                      }`}
+                      style={{
+                        gridColumn: i + 3,
+                        gridRow: 2,
+                      }}>
+                      {v.weekName}
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+
+              {/* 집계 헤더: 클릭 시 ASC / DESC 정렬 */}
+              {summary.map((v, i) => {
+                const active = sort?.key === v.key;
+
+                return (
+                  <button
+                    key={v.key}
+                    type="button"
+                    onClick={() => changeSort(v.key)}
+                    className={`${headerCellClass} cursor-pointer select-none text-center leading-tight transition-colors ${
+                      active ? "bg-blue-600" : "hover:bg-slate-600"
+                    }`}
+                    style={{
+                      gridColumn: i + dayCount + 3,
+                      gridRow: "1 / span 2",
+                    }}
+                    title={`${v.title}${v.sub} 정렬`}
+                    aria-label={`${v.title}${v.sub} ${
+                      active && sort?.direction === "ASC"
+                        ? "내림차순"
+                        : "오름차순"
+                    } 정렬`}>
+                    <span className="flex min-w-0 flex-col items-center justify-center text-slate-100">
+                      <span>{v.title}</span>
+                      <span className="flex items-center gap-0.5">
+                        {v.sub}
+                        {active && (
+                          <span
+                            className="text-[9px] text-yellow-300"
+                            aria-hidden="true">
+                            {sort?.direction === "ASC" ? "▲" : "▼"}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 근무표 BODY */}
+          {pageGrid2.map((rows) => {
+            const user = rows[0];
+            const tmp = String(user.USER_SID);
+            const selected = isSelected("USER", tmp);
+
+            return (
+              <div
+                key={tmp}
+                className="grid text-xs text-slate-700 select-none"
+                style={{
+                  gridTemplateColumns,
+                  gridTemplateRows: `repeat(${rows.length}, 32px)`,
+                }}>
+                {/* 성명 - 사용자별 셀 병합 */}
+                <div
+                  onClick={(e) => {
+                    e.preventDefault();
+
+                    if (selected) {
+                      removeSelection("USER", tmp);
+                    } else {
+                      addSelection("USER", tmp);
+                    }
+                  }}
+                  className={`${dropSelect === "C" ? cellClassB : cellClass} cursor-cell select-none font-medium ${
+                    selected ? "bg-blue-200" : "bg-white"
+                  }`}
+                  style={{
+                    gridColumn: 1,
+                    gridRow: `1 / span ${rows.length}`,
+                  }}>
+                  {String(user.USER_NAME ?? "")}
+                </div>
+
+                {rows.map((row, rowIndex) => {
+                  const isFuture = row.TYPE === "F";
+                  const mainTeam = row?.TEAM_CODE ?? "";
+                  return (
+                    <React.Fragment key={`${row.TYPE}_${rowIndex}`}>
+                      {/* 구분 */}
+                      <div
+                        className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} font-semibold ${
+                          isFuture
+                            ? "bg-blue-50 text-blue-700"
+                            : "bg-emerald-50 text-emerald-700"
+                        }`}
+                        style={{
+                          gridColumn: 2,
+                          gridRow: rowIndex + 1,
+                        }}>
+                        {isFuture ? "예정" : "최신"}
+                      </div>
+
+                      {/* 일자별 근무코드 */}
+                      {filteredCalendar.map((v, dayIndex) => {
+                        const work = workMap.get(
+                          `${row.USER_SID}_${v.day}_${row.TYPE}`,
+                        );
+
+                        const workName = String(work?.WORK_NAME ?? "");
+                        const subTeam = work?.TEAM_CODE ?? "";
+
+                        const teamFlag =
+                          subTeam !== "" && mainTeam !== subTeam ? false : true;
+
+                        const timeValid = isBetween(
+                          work?.VALUE2_CHAR ?? "",
+                          work?.VALUE3_CHAR ?? "",
+                          time,
+                          work?.NOW ?? "",
+                          work?.VALUE1_NUMBER ?? 0,
+                        );
+
+                        return (
+                          <div
+                            key={v.day}
+                            onClick={(e) => {
+                              e.preventDefault();
+
+                              if (!work || Object.keys(work).length === 0) {
+                                sendErr("세부내역이 없습니다.");
+                                return;
+                              }
+                              openModal({
+                                array: [
+                                  {
+                                    id: "WORK_HR_DETAIL",
+                                    name: "세부내역",
+                                    param: {
+                                      REQ_DATE: work?.NOW ?? "",
+                                      USER_SID: row.USER_SID,
+                                    },
+                                  },
+                                ],
+                              });
+                            }}
+                            className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} cursor-cell select-none hover:bg-gray-300
+                    ${timeValid ? "bg-[#FFF4CC]" : teamFlag ? "" : "bg-gray-200"}
+                    ${work?.APPROVE_FLAG === "Y" ? "text-[#0070C0]" : ""} 
+                    ${work?.TIME_FLAG === "Y" ? "font-[1000]" : ""}
+                  `}
+                            style={{
+                              gridColumn: dayIndex + 3,
+                              gridRow: rowIndex + 1,
+                            }}>
+                            {workName}
+                          </div>
+                        );
+                      })}
+
+                      {/* 휴무 및 연차 집계 */}
+                      {summary.map((v, summaryIndex) => (
+                        <div
+                          key={v.key}
+                          className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} bg-[#EEF3F8] font-medium tabular-nums`}
+                          style={{
+                            gridColumn: dayCount + summaryIndex + 3,
+                            gridRow: rowIndex + 1,
+                          }}>
+                          {String(row[v.key] ?? 0)}
+                        </div>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 페이지 이동 영역 */}
+        <div className="shrink-0 flex items-center justify-between gap-3 border-t border-slate-300 bg-white px-3 py-2">
+          {/* 조회 인원 */}
+          <div className="shrink-0 whitespace-nowrap text-xs text-slate-600">
+            전체{" "}
+            <span className="font-bold text-blue-600">
+              {sortedGrid2.length.toLocaleString()}
+            </span>
+            명
+            {nameFilter && (
+              <span className="ml-2">
+                (전체 인원:
+                {new Set(
+                  grid2.map((v) => String(v.USER_SID)),
+                ).size.toLocaleString()}
+                명)
+              </span>
+            )}
+          </div>
+
+          {/* 페이지 버튼 */}
+          <div className="flex shrink-0 items-center gap-1">
+            {/* 이전 페이지 그룹 */}
+            <button
+              type="button"
+              disabled={startPage === 1}
+              onClick={() => changePage(startPage - pageGroupSize)}
+              className="h-7 shrink-0 whitespace-nowrap rounded border border-slate-300 px-2 text-xs hover:bg-slate-100 disabled:opacity-30">
+              이전
+            </button>
+
+            {/* 현재 페이지 그룹 */}
+            {pageNumbers.map((pageNo) => (
+              <button
+                key={pageNo}
+                type="button"
+                onClick={() => changePage(pageNo)}
+                className={`h-7 min-w-7 shrink-0 rounded px-1 text-xs transition-colors ${
+                  currentPage === pageNo
+                    ? "bg-[#1F2A44] font-bold text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}>
+                {pageNo}
+              </button>
+            ))}
+
+            {/* 다음 페이지 그룹 */}
+            <button
+              type="button"
+              disabled={endPage === totalPage}
+              onClick={() => changePage(endPage + 1)}
+              className="h-7 shrink-0 whitespace-nowrap rounded border border-slate-300 px-2 text-xs hover:bg-slate-100 disabled:opacity-30">
+              다음
+            </button>
+          </div>
+
+          {/* 현재 페이지 */}
+          <div className="shrink-0 whitespace-nowrap text-xs tabular-nums text-slate-500">
+            {currentPage} / {totalPage}
+          </div>
+        </div>
       </div>
     );
   },

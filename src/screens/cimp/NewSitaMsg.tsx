@@ -356,7 +356,7 @@ export default function NewSitaMsg({
         <CommonLabel id="recvUser" label="받는 사람" />
       </div>
       <div className="mainInput col-span-2">
-        <CommonMultiDrop
+        {/* <CommonMultiDrop
           data={sitaa}
           dropHeight="15rem"
           header={commonHeader4}
@@ -369,7 +369,7 @@ export default function NewSitaMsg({
           title="SITA ADDR"
           labelW="15.3%"
           inputData={{ key: "CODE_CODE", split: " ", value: params.sitaAddr }}
-        />
+        /> */}
       </div>
       <div className="mainInput col-span-2">
         <CommonInput
