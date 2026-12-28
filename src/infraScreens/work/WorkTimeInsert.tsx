@@ -254,6 +254,7 @@ export default function WorkTimeInsert({
     nighthour,
     holihour,
     holiAddHour,
+    insCode,
   ]);
 
   const isWithin8Hours = (date1: string, date2: string) => {
