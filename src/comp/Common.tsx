@@ -1652,32 +1652,26 @@ export function ModalCust2({
 }
 
 type CalendarTimeType = {
-  date: string;
-  changeDate: (date: string) => void;
+  id?: string;
+  date?: string;
+  changeDate: (value: string) => void;
   format?: string;
   inputFormat?: string;
 };
 
 type TimeUnit = "hour" | "minute" | "second";
 
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
-
 const MINUTES = Array.from({ length: 60 }, (_, i) =>
   String(i).padStart(2, "0"),
 );
-
-const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-
-const TIME_SELECT_CLASS = `
-  w-[65px] h-[32px]
-  border border-gray-300 rounded-md
-  bg-white text-center cursor-pointer
-  outline-none focus:border-blue-500
-`;
+const TIME_SELECT_CLASS =
+  "h-8 rounded-md border border-gray-300 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 
 export function CalendarTime({
+  id,
   date,
   changeDate,
   format = "YYYYMMDD",
@@ -1687,16 +1681,27 @@ export function CalendarTime({
   const formatToken = format.replace(/\[[^\]]*\]|\\./g, "");
 
   const isDay = formatToken.includes("D");
+  const isMonth = formatToken.includes("M");
   const isHour = formatToken.includes("H");
   const isMinute = formatToken.includes("m");
   const isSecond = formatToken.includes("s");
 
   const isDateTime = isHour || isMinute || isSecond;
-  const isMonthOnly = !isDay && !isDateTime;
+  const isYearOnly =
+    formatToken.includes("Y") && !isMonth && !isDay && !isDateTime;
+  const isMonthOnly = !isYearOnly && !isDay && !isDateTime;
 
-  const monOrder: MonType[] = isMonthOnly
-    ? ["MONTH", "YEAR"]
-    : ["DAY", "MONTH", "YEAR"];
+  const initialMode: MonType = isYearOnly
+    ? "YEAR"
+    : isMonthOnly
+      ? "MONTH"
+      : "DAY";
+
+  const monOrder: MonType[] = isYearOnly
+    ? ["YEAR"]
+    : isMonthOnly
+      ? ["MONTH", "YEAR"]
+      : ["DAY", "MONTH", "YEAR"];
 
   // 날짜 초기값
   const getOriginDate = useCallback(() => {
@@ -1713,9 +1718,7 @@ export function CalendarTime({
 
   const [calOpen, setCalOpen] = useState(false);
 
-  const [monOpen, setMonOpen] = useState<MonType>(
-    isMonthOnly ? "MONTH" : "DAY",
-  );
+  const [monOpen, setMonOpen] = useState<MonType>(initialMode);
 
   const anchorRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -1776,8 +1779,8 @@ export function CalendarTime({
 
     setOriginDate(value);
     setViewDate(value.clone());
-    setMonOpen(isMonthOnly ? "MONTH" : "DAY");
-  }, [getOriginDate, isMonthOnly, format]);
+    setMonOpen(initialMode);
+  }, [getOriginDate, initialMode, format]);
 
   // 외부 클릭 및 스크롤 감지
   useEffect(() => {
@@ -1835,7 +1838,7 @@ export function CalendarTime({
 
     setOriginDate(value);
     setViewDate(value.clone());
-    setMonOpen(isMonthOnly ? "MONTH" : "DAY");
+    setMonOpen(initialMode);
 
     setCalOpen(true);
   };
@@ -1926,8 +1929,14 @@ export function CalendarTime({
 
   // 년도 선택
   const yearClick = (year: number) => {
-    setViewDate((prev) => prev.clone().year(year));
-    setMonOpen("MONTH");
+    const next = viewDate.clone().year(year);
+
+    if (isYearOnly) {
+      confirmDate(next);
+    } else {
+      setViewDate(next);
+      setMonOpen("MONTH");
+    }
   };
 
   // 시간 변경
@@ -1978,13 +1987,15 @@ export function CalendarTime({
   // 입력창 표시값
   const parsedDate = moment(date, inputFormat, true);
 
-  const displayDate = parsedDate.isValid() ? parsedDate.format(format) : "";
+  const displayDate =
+    date && parsedDate.isValid() ? parsedDate.format(format) : "";
 
   return (
     <div className="relative size-full" ref={anchorRef}>
       {/* INPUT */}
       <div className="flex h-full items-center justify-center">
         <input
+          id={id}
           className="
             w-full h-full text-center bg-white
             rounded-md border border-gray-300 py-1
@@ -1994,7 +2005,7 @@ export function CalendarTime({
           "
           readOnly
           value={displayDate}
-          aria-label="날짜 선택"
+          aria-label={isYearOnly ? "년도 선택" : "날짜 선택"}
           aria-expanded={calOpen}
           onClick={(e) => {
             e.stopPropagation();
@@ -2208,7 +2219,7 @@ export function CalendarTime({
                         flex items-center justify-center
                         rounded-xl cursor-pointer
                         hover:bg-[#F0F0F0]
-                        ${viewDate.year() === item ? "bg-[#C5D3E8]" : ""}
+                        ${(isYearOnly ? originDate.year() : viewDate.year()) === item ? "bg-[#C5D3E8]" : ""}
                       `}
                       onClick={() => yearClick(item)}>
                       {item}

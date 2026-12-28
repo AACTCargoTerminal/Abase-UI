@@ -1016,6 +1016,7 @@ export const TableCust2 = React.memo(
       onClick, //return true 시 클릭 bg 클리어
       filterFlag,
       doubleClick,
+      pageFilter,
     },
     ref,
   ) {
@@ -1079,7 +1080,7 @@ export const TableCust2 = React.memo(
       },
     }));
     const containerRef = useRef<HTMLDivElement>(null);
-
+    const scrollRef = useRef<HTMLDivElement>(null);
     const [copHeader, setCopHeader] = useState<TableHeaderType[]>(() =>
       header.map((h) => ({ ...h })),
     );
@@ -1087,11 +1088,40 @@ export const TableCust2 = React.memo(
       body.map((h) => ({ ...h })),
     );
 
+    const [page, setPage] = useState(1);
+    const rowsPerPage =
+      pageFilter && Number.isFinite(pageFilter) && pageFilter >= 1
+        ? Math.floor(pageFilter)
+        : 20;
+    const totalPages = Math.max(1, Math.ceil(copBody.length / rowsPerPage));
+    const currentPage = pageFilter ? Math.min(page, totalPages) : 1;
+    const pageStart = pageFilter ? (currentPage - 1) * rowsPerPage : 0;
+    const pageBody = useMemo(
+      () =>
+        pageFilter
+          ? copBody.slice(pageStart, pageStart + rowsPerPage)
+          : copBody,
+      [copBody, pageFilter, pageStart, rowsPerPage],
+    );
+
+    const pageGroupSize = 10;
+    const pageGroupStart =
+      Math.floor((currentPage - 1) / pageGroupSize) * pageGroupSize + 1;
+    const pageGroupEnd = Math.min(
+      pageGroupStart + pageGroupSize - 1,
+      totalPages,
+    );
+
+    useEffect(() => {
+      setPage((prev) => (pageFilter ? Math.min(prev, totalPages) : 1));
+    }, [pageFilter, totalPages]);
+
     useEffect(() => {
       setCopHeader(header.map((h) => ({ ...h })));
     }, [header]);
 
     useEffect(() => {
+      setPage(1);
       setDtAllOpen(false);
       setChkAllOpen(false);
       body.forEach((row) => {
@@ -1119,10 +1149,35 @@ export const TableCust2 = React.memo(
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
+      const selectedIndex = selectedRowIndexRef.current;
+      if (selectedIndex !== -1) {
+        const selectedRow = rowRefs.current[selectedIndex];
+        if (selectedRow) selectedRow.style.backgroundColor = "";
+        selectedRowIndexRef.current = -1;
+        onClick?.({});
+      }
+      setMenuOpen(undefined);
+      if (pageFilter && scrollRef.current) {
+        scrollRef.current.scrollTop = 0;
+      }
+    }, [pageFilter, currentPage, rowsPerPage]);
+
+    useEffect(() => {
+      return () => {
+        if (timer.current !== null) window.clearTimeout(timer.current);
+      };
+    }, []);
+
+    useEffect(() => {
       document.getElementById("findStr")?.focus({ preventScroll: true });
     }, []);
 
     useEffect(() => {
+      setPage(1);
       if (filterSplit) {
         if (filterTxt) {
           setCopBody(
@@ -1241,84 +1296,162 @@ export const TableCust2 = React.memo(
     return (
       <div
         ref={containerRef}
-        className={`overflow-auto border border-gray-600`}
+        className={
+          pageFilter
+            ? "flex flex-col overflow-hidden border border-gray-600"
+            : "overflow-auto border border-gray-600"
+        }
         style={{ maxWidth: width, height: height }}>
-        <div className="flex flex-col">
-          {" "}
-          {filterFlag && (
-            <div
-              className="sticky z-30 h-[2rem] flex min-w-max mainInput flex items-center bg-white rounded-md border border-gray-300 px-3 py-1
-              focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500">
-              <input
-                id="findStr"
-                className="w-full h-full text-left focus:outline-none flex shrink-0 "
-                placeholder="Find..."
-                value={filterTxt}
-                onChange={(e) => {
-                  setFilterTxt(e.target.value);
-                }}
-              />
-            </div>
-          )}
-          {/* 헤더 */}
-          <div className="sticky top-0 z-30 h-[2rem] flex min-w-max bg-[#6F6F70]">
-            {copHeader.map((r, i) => {
-              if (r.disable) {
-                return null;
-              }
+        <div
+          ref={scrollRef}
+          className={pageFilter ? "flex-1 min-h-0 overflow-auto" : undefined}>
+          <div className="flex flex-col">
+            {" "}
+            {filterFlag && (
+              <div
+                className="sticky z-30 h-[2rem] flex min-w-max mainInput flex items-center bg-white rounded-md border border-gray-300 px-3 py-1
+                focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500">
+                <input
+                  id="findStr"
+                  className="w-full h-full text-left focus:outline-none flex shrink-0 "
+                  placeholder="Find..."
+                  value={filterTxt}
+                  onChange={(e) => {
+                    setFilterTxt(e.target.value);
+                  }}
+                />
+              </div>
+            )}
+            {/* 헤더 */}
+            <div className="sticky top-0 z-30 h-[2rem] flex min-w-max bg-[#6F6F70]">
+              {copHeader.map((r, i) => {
+                if (r.disable) {
+                  return null;
+                }
 
-              const isSticky = i < fixCount;
-              const left = isSticky ? `${offsets[i]}rem` : undefined;
+                const isSticky = i < fixCount;
+                const left = isSticky ? `${offsets[i]}rem` : undefined;
 
-              switch (r.key) {
-                case "DROP":
-                  return (
-                    <div
-                      className={`w-[3rem] flex shrink-0 cursor-pointer items-center justify-center border-r border-[#D1D5DC] ${
-                        fixCount > 0 ? "z-20" : "z-10"
-                      }`}
-                      style={{
-                        width: r.w,
-                        position: isSticky ? "sticky" : undefined,
-                        left: isSticky ? left : undefined,
-                        backgroundColor: "inherit",
-                      }}>
+                switch (r.key) {
+                  case "DROP":
+                    return (
                       <div
-                        className="flex  items-center justify-center text-xl cursor-pointer hover:bg-gray-300 hover:text-gray-700 p-[0.15rem] text-white rounded-full"
-                        onClick={() => {
-                          const flag = !dtAllOpen;
-                          setDtAllOpen((prev) => flag);
-                          setCopBody((prev) =>
-                            prev.map((v) => ({ ...v, DROP: flag })),
-                          );
-                          if (flag) {
-                            const tmpArr: number[] = copBody.map((_, i) => i);
-                            childClick?.(tmpArr);
-                          } else {
-                            childClick?.([]);
-                          }
+                        className={`w-[3rem] flex shrink-0 cursor-pointer items-center justify-center border-r border-[#D1D5DC] ${
+                          fixCount > 0 ? "z-20" : "z-10"
+                        }`}
+                        style={{
+                          width: r.w,
+                          position: isSticky ? "sticky" : undefined,
+                          left: isSticky ? left : undefined,
+                          backgroundColor: "inherit",
                         }}>
-                        {dtAllOpen ? <IoIosArrowUp /> : <IoIosArrowDown />}
+                        <div
+                          className="flex  items-center justify-center text-xl cursor-pointer hover:bg-gray-300 hover:text-gray-700 p-[0.15rem] text-white rounded-full"
+                          onClick={() => {
+                            const flag = !dtAllOpen;
+                            setDtAllOpen((prev) => flag);
+                            setCopBody((prev) =>
+                              prev.map((v) => ({ ...v, DROP: flag })),
+                            );
+                            if (flag) {
+                              const tmpArr: number[] = copBody.map((_, i) => i);
+                              childClick?.(tmpArr);
+                            } else {
+                              childClick?.([]);
+                            }
+                          }}>
+                          {dtAllOpen ? <IoIosArrowUp /> : <IoIosArrowDown />}
+                        </div>
                       </div>
-                    </div>
-                  );
+                    );
 
-                case "CHK":
-                  return (
-                    <div
-                      className={`w-[3rem] flex shrink-0 cursor-pointer items-center justify-center border-r border-[#D1D5DC] ${
-                        fixCount > 0 ? "z-20" : "z-10"
-                      }`}
-                      style={{
-                        width: r.w,
-                        position: isSticky ? "sticky" : undefined,
-                        left: isSticky ? left : undefined,
-                        backgroundColor: "inherit",
-                      }}>
+                  case "CHK":
+                    return (
                       <div
-                        className="flex items-center justify-center cursor-pointer w-full h-full"
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        className={`w-[3rem] flex shrink-0 cursor-pointer items-center justify-center border-r border-[#D1D5DC] ${
+                          fixCount > 0 ? "z-20" : "z-10"
+                        }`}
+                        style={{
+                          width: r.w,
+                          position: isSticky ? "sticky" : undefined,
+                          left: isSticky ? left : undefined,
+                          backgroundColor: "inherit",
+                        }}>
+                        <div
+                          className="flex items-center justify-center cursor-pointer w-full h-full"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (sort[r.key]) {
+                              if (sort[r.key] === "ASC") {
+                                setSort((prev) => ({
+                                  ...prev,
+                                  [r.key]: "DESC",
+                                }));
+                                const data = sortTable({
+                                  type: "DESC",
+                                  table: copBody,
+                                  key: r.key,
+                                });
+                                setCopBody(data);
+                              } else {
+                                setSort((prev) => ({
+                                  ...prev,
+                                  [r.key]: "ASC",
+                                }));
+                                const data = sortTable({
+                                  type: "ASC",
+                                  table: copBody,
+                                  key: r.key,
+                                });
+                                setCopBody(data);
+                              }
+                            } else {
+                              setSort((prev) => ({ ...prev, [r.key]: "ASC" }));
+                              const data = sortTable({
+                                type: "ASC",
+                                table: copBody,
+                                key: r.key,
+                              });
+                              setCopBody(data);
+                            }
+                          }}>
+                          <input
+                            type="checkbox"
+                            checked={chkAllOpen}
+                            className="h-full accent-gray-300 rounded-md size-4 text-center"
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              setChkAllOpen(e.target.checked);
+                              setCopBody((prev) =>
+                                prev.map((v) => ({
+                                  ...v,
+                                  CHK: e.target.checked,
+                                })),
+                              );
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  default:
+                    return (
+                      <div
+                        key={i}
+                        className={`flex items-center justify-center gap-1 py-2 shrink-0 ${
+                          isSticky ? "z-20" : "z-10"
+                        } ${
+                          i !== copHeader.length - 1
+                            ? "border-r border-[#D1D5DC]"
+                            : ""
+                        }`}
+                        style={{
+                          width: r.w,
+                          position: isSticky ? "sticky" : undefined,
+                          left: isSticky ? left : undefined,
+                          backgroundColor: "inherit",
+                        }}
+                        onClick={() => {
                           if (sort[r.key]) {
                             if (sort[r.key] === "ASC") {
                               setSort((prev) => ({
@@ -1353,207 +1486,212 @@ export const TableCust2 = React.memo(
                             setCopBody(data);
                           }
                         }}>
-                        <input
-                          type="checkbox"
-                          checked={chkAllOpen}
-                          className="h-full accent-gray-300 rounded-md size-4 text-center"
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            setChkAllOpen(e.target.checked);
-                            setCopBody((prev) =>
-                              prev.map((v) => ({
-                                ...v,
-                                CHK: e.target.checked,
-                              })),
-                            );
-                          }}
-                        />
+                        <span
+                          className={`text-white tableSz text-center font-semibold cursor-pointer`}>
+                          {r.value}
+                        </span>
                       </div>
-                    </div>
-                  );
-                default:
-                  return (
-                    <div
-                      key={i}
-                      className={`flex items-center justify-center gap-1 py-2 shrink-0 ${
-                        isSticky ? "z-20" : "z-10"
-                      } ${
-                        i !== copHeader.length - 1
-                          ? "border-r border-[#D1D5DC]"
-                          : ""
-                      }`}
-                      style={{
-                        width: r.w,
-                        position: isSticky ? "sticky" : undefined,
-                        left: isSticky ? left : undefined,
-                        backgroundColor: "inherit",
-                      }}
-                      onClick={() => {
-                        if (sort[r.key]) {
-                          if (sort[r.key] === "ASC") {
-                            setSort((prev) => ({
-                              ...prev,
-                              [r.key]: "DESC",
-                            }));
-                            const data = sortTable({
-                              type: "DESC",
-                              table: copBody,
-                              key: r.key,
-                            });
-                            setCopBody(data);
-                          } else {
-                            setSort((prev) => ({
-                              ...prev,
-                              [r.key]: "ASC",
-                            }));
-                            const data = sortTable({
-                              type: "ASC",
-                              table: copBody,
-                              key: r.key,
-                            });
-                            setCopBody(data);
-                          }
-                        } else {
-                          setSort((prev) => ({ ...prev, [r.key]: "ASC" }));
-                          const data = sortTable({
-                            type: "ASC",
-                            table: copBody,
-                            key: r.key,
-                          });
-                          setCopBody(data);
-                        }
-                      }}>
-                      <span
-                        className={`text-white tableSz text-center font-semibold cursor-pointer`}>
-                        {r.value}
-                      </span>
-                    </div>
-                  );
-              }
-            })}
-          </div>
-          {/* 바디 */}
-          <div
-            className="flex-1 min-h-0 min-w-max"
-            onMouseLeave={(e) => {
-              e.preventDefault();
-              setMenuOpen(undefined);
-            }}>
-            {copBody.map((r, i) => (
-              <React.Fragment key={i}>
-                <RowCust2
-                  header={copHeader}
-                  idx={i}
-                  pre={onRowPrepared?.(r, i)}
-                  onCustumizeText={onCustumizeText}
-                  row={r}
-                  fixCount={fixCount}
-                  offsets={offsets}
-                  batch={batch}
-                  changeValue={(idx, k, v) => {
-                    if (k === "DROP" || k === "CHK") {
-                      setCopBody((prev) =>
-                        prev.map((prevV, prevI) => {
-                          if (prevI === idx) {
-                            return { ...prevV, CHK: v };
-                          } else {
-                            return prevV;
-                          }
-                        }),
-                      );
-                      if (k === "CHK") {
-                        const prev = selectedRowIndexRef.current;
-                        if (v) {
-                          handleClick({ ...r, CHK: v }, idx);
-                        } else {
-                          if (prev === idx) {
-                            handleClick({ ...r, CHK: v }, idx);
-                          }
-                        }
-                      }
-                    } else {
-                      if (batch) {
-                        setCopBody((prev) => {
-                          return prev.map((prevV, prevI) => {
-                            if (prevI === idx) {
-                              return { ...prevV, [k]: v, EDIT_FLAG: "Y" };
-                            } else {
-                              return prevV;
-                            }
-                          });
-                        });
-                      } else {
-                        changeValue?.(idx, k, v);
-                      }
-                    }
-                  }}
-                  rowRefSetter={(el) => (rowRefs.current[i] = el)}
-                  onClick={() => handleClick(r, i)}
-                  rightClickRow={(x, y) => {
-                    setMenuOpen({ x: x, y: y, value: r });
-                  }}
-                />
-              </React.Fragment>
-            ))}
-            {rightMenu && (
-              <ContextMenu
-                items={rightMenu}
-                onClose={() => {
-                  setMenuOpen(undefined);
-                }}
-                open={menuOpen !== undefined ? true : false}
-                x={menuOpen?.x}
-                y={menuOpen?.y}
-                click={(v) => {
-                  rightClick?.(v, menuOpen?.value);
-                }}
-              />
-            )}
-          </div>
-          {/* 푸터 */}
-          {sumCount !== 0 && (
-            <div
-              className="sticky bottom-0 z-30 flex min-w-max h-[2rem]"
-              style={{
-                background: "#E4E4E4",
-              }}>
-              {header.map((item, i) => {
-                if (item.disable) {
-                  return null;
+                    );
                 }
-
-                const isSticky = i < fixCount;
-
-                // 헤더와 동일하게
-                const left = isSticky ? `${offsets[i]}rem` : undefined;
-
-                return (
-                  <span
-                    key={i}
-                    className={`${
-                      isSticky ? "z-20" : "z-10"
-                    } tableSz text-center shrink-0 font-semibold px-2 overflow-hidden
-    h-[2rem] flex items-center justify-center`}
-                    style={{
-                      width: item.w,
-                      position: isSticky ? "sticky" : undefined,
-                      left,
-                      background: "#E4E4E4",
-                    }}>
-                    {item.sum !== undefined
-                      ? item.type === "NUM"
-                        ? (sumArray[item.key] ?? 0).toLocaleString("ko-KR")
-                        : item.sum === 0
-                          ? (sumArray[item.key] ?? 0).toString()
-                          : (sumArray[item.key]?.toFixed(item.sum) ?? "")
-                      : ""}
-                  </span>
-                );
               })}
             </div>
-          )}
+            {/* 바디 */}
+            <div
+              className="flex-1 min-h-0 min-w-max"
+              onMouseLeave={(e) => {
+                e.preventDefault();
+                setMenuOpen(undefined);
+              }}>
+              {pageBody.map((r, pageIndex) => {
+                // Keep original copBody index for selection and editing.
+                const i = pageStart + pageIndex;
+                return (
+                  <React.Fragment key={i}>
+                    <RowCust2
+                      header={copHeader}
+                      idx={i}
+                      pre={onRowPrepared?.(r, i)}
+                      onCustumizeText={onCustumizeText}
+                      row={r}
+                      fixCount={fixCount}
+                      offsets={offsets}
+                      batch={batch}
+                      changeValue={(idx, k, v) => {
+                        if (k === "DROP" || k === "CHK") {
+                          setCopBody((prev) =>
+                            prev.map((prevV, prevI) => {
+                              if (prevI === idx) {
+                                return { ...prevV, [k]: v };
+                              } else {
+                                return prevV;
+                              }
+                            }),
+                          );
+                          if (k === "CHK") {
+                            const prev = selectedRowIndexRef.current;
+                            if (v) {
+                              handleClick({ ...r, CHK: v }, idx);
+                            } else {
+                              if (prev === idx) {
+                                handleClick({ ...r, CHK: v }, idx);
+                              }
+                            }
+                          }
+                        } else {
+                          if (batch) {
+                            setCopBody((prev) => {
+                              return prev.map((prevV, prevI) => {
+                                if (prevI === idx) {
+                                  return { ...prevV, [k]: v, EDIT_FLAG: "Y" };
+                                } else {
+                                  return prevV;
+                                }
+                              });
+                            });
+                          } else {
+                            changeValue?.(idx, k, v);
+                          }
+                        }
+                      }}
+                      rowRefSetter={(el) => (rowRefs.current[i] = el)}
+                      onClick={() => handleClick(r, i)}
+                      rightClickRow={(x, y) => {
+                        setMenuOpen({ x: x, y: y, value: r });
+                      }}
+                    />
+                  </React.Fragment>
+                );
+              })}
+              {rightMenu && (
+                <ContextMenu
+                  items={rightMenu}
+                  onClose={() => {
+                    setMenuOpen(undefined);
+                  }}
+                  open={menuOpen !== undefined ? true : false}
+                  x={menuOpen?.x}
+                  y={menuOpen?.y}
+                  click={(v) => {
+                    rightClick?.(v, menuOpen?.value);
+                  }}
+                />
+              )}
+            </div>
+            {/* 푸터 */}
+            {sumCount !== 0 && (
+              <div
+                className="sticky bottom-0 z-30 flex min-w-max h-[2rem]"
+                style={{
+                  background: "#E4E4E4",
+                }}>
+                {header.map((item, i) => {
+                  if (item.disable) {
+                    return null;
+                  }
+
+                  const isSticky = i < fixCount;
+
+                  // 헤더와 동일하게
+                  const left = isSticky ? `${offsets[i]}rem` : undefined;
+
+                  return (
+                    <span
+                      key={i}
+                      className={`${
+                        isSticky ? "z-20" : "z-10"
+                      } tableSz text-center shrink-0 font-semibold px-2 overflow-hidden
+      h-[2rem] flex items-center justify-center`}
+                      style={{
+                        width: item.w,
+                        position: isSticky ? "sticky" : undefined,
+                        left,
+                        background: "#E4E4E4",
+                      }}>
+                      {item.sum !== undefined
+                        ? item.type === "NUM"
+                          ? (sumArray[item.key] ?? 0).toLocaleString("ko-KR")
+                          : item.sum === 0
+                            ? (sumArray[item.key] ?? 0).toString()
+                            : (sumArray[item.key]?.toFixed(item.sum) ?? "")
+                        : ""}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
+
+        {pageFilter && (
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-700">
+            <span className="whitespace-nowrap">
+              총 {copBody.length.toLocaleString("ko-KR")}건
+              {copBody.length > 0 && (
+                <>
+                  {" "}
+                  · {pageStart + 1}–
+                  {Math.min(pageStart + rowsPerPage, copBody.length)}
+                </>
+              )}
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                aria-label="첫 페이지"
+                className="rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled={currentPage === 1}
+                onClick={() => setPage(1)}>
+                «
+              </button>
+              <button
+                type="button"
+                aria-label="이전 페이지"
+                className="rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}>
+                ‹
+              </button>
+              {Array.from(
+                { length: pageGroupEnd - pageGroupStart + 1 },
+                (_, i) => {
+                  const targetPage = pageGroupStart + i;
+                  return (
+                    <button
+                      key={targetPage}
+                      type="button"
+                      aria-current={
+                        currentPage === targetPage ? "page" : undefined
+                      }
+                      className={`min-w-[1.75rem] rounded border px-2 py-1 font-semibold ${
+                        currentPage === targetPage
+                          ? "border-[#1F2A44] bg-[#1F2A44] text-white"
+                          : "border-gray-300 hover:bg-gray-100"
+                      }`}
+                      onClick={() => setPage(targetPage)}>
+                      {targetPage}
+                    </button>
+                  );
+                },
+              )}
+              <button
+                type="button"
+                aria-label="다음 페이지"
+                className="rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}>
+                ›
+              </button>
+              <button
+                type="button"
+                aria-label="마지막 페이지"
+                className="rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(totalPages)}>
+                »
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }),
@@ -1984,6 +2122,9 @@ function WriteCell({
       onBlur={(e) => {
         const raw = e.target.value;
         commit(raw); // ✅ 포커스 빠질 때 최종 반영
+      }}
+      onFocus={(e) => {
+        setLocal("");
       }}
       onKeyDown={(e) => {
         // 한글 조합중 Enter로 blur하면 깨질 수 있음

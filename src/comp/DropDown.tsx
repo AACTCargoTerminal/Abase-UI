@@ -5,8 +5,15 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
-import type { TableHandle, TableHeaderType, TableRow } from "../Util/Type";
+import type {
+  CommonDateTimePickerProps,
+  CommonYearPickerProps,
+  TableHandle,
+  TableHeaderType,
+  TableRow,
+} from "../Util/Type";
 import {
   IoIosArrowBack,
   IoIosArrowDown,
@@ -1367,19 +1374,7 @@ export function CommonDateTimePicker({
   arrowNo = true,
   format = "YYYY-MM-DD",
   inputFormat = "YYYYMMDD",
-}: {
-  id: string;
-  value?: string;
-  onClick: (value: string) => void;
-  title?: string;
-  check?: boolean;
-  align?: "NONE" | "COL";
-  bg?: string;
-  colSize?: string;
-  arrowNo?: boolean;
-  format?: string;
-  inputFormat?: string;
-}) {
+}: CommonDateTimePickerProps) {
   const [fltDate, setFltDate] = useState("");
 
   useEffect(() => {
@@ -1389,9 +1384,33 @@ export function CommonDateTimePicker({
     }
 
     const m = moment(value, inputFormat, true);
-
     setFltDate(m.isValid() ? m.format(inputFormat) : "");
   }, [value, inputFormat]);
+
+  const formatToken = format.replace(/\[[^\]]*\]|\\./g, "");
+  const isDay = formatToken.includes("D");
+  const isMonth = formatToken.includes("M");
+  const isDateTime = /[Hms]/.test(formatToken);
+  const unit: "year" | "month" | "day" =
+    !isDay && !isDateTime && formatToken.includes("Y") && !isMonth
+      ? "year"
+      : !isDay && !isDateTime && isMonth
+        ? "month"
+        : "day";
+
+  const unitName = unit === "year" ? "년도" : unit === "month" ? "월" : "일";
+
+  const changeDate = (next: string) => {
+    setFltDate(next);
+    onClick(next);
+  };
+
+  const moveDate = (direction: number) => {
+    const parsed = moment(fltDate, inputFormat, true);
+    const current = parsed.isValid() ? parsed : moment();
+    const next = current.clone().add(direction, unit).format(inputFormat);
+    changeDate(next);
+  };
 
   return (
     <div
@@ -1400,19 +1419,13 @@ export function CommonDateTimePicker({
           ? "items-center gap-2 h-full"
           : "flex-col gap-1 h-[3.6rem] p-[0.2rem]"
       }`}
-      style={{
-        backgroundColor: bg ? bg : title ? "transparent" : "transparent",
-      }}>
+      style={{ backgroundColor: bg ?? "transparent" }}>
       {title && (
         <div
           className={`flex gap-1 items-center ${
             align === "COL" ? "h-[35%] px-[1rem]" : "w-[var(--labelW)]"
           }`}
-          style={
-            {
-              "--labelW": (colSize && colSize) || "35%",
-            } as React.CSSProperties
-          }>
+          style={{ "--labelW": colSize || "35%" } as CSSProperties}>
           <label
             htmlFor={id}
             className={`text-[clamp(8px,0.6vw,12px)] text-nowrap ${
@@ -1431,43 +1444,42 @@ export function CommonDateTimePicker({
           </div>
         </div>
       )}
-      <div className="flex items-center h-full flex-1 gap-1">
+
+      <div className="flex items-center h-full min-w-0 flex-1 gap-1">
         {arrowNo && (
-          <div
-            className="cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] mr-[0.1rem]"
-            onClick={() => {
-              setFltDate((prev) => {
-                const date = moment(prev).subtract(1, "day").format("YYYYMMDD");
-                onClick(date);
-                return date;
-              });
-            }}>
+          <button
+            type="button"
+            aria-label={`이전 ${unitName}`}
+            className="shrink-0 cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] mr-[0.1rem]"
+            onClick={() => moveDate(-1)}>
             <IoIosArrowBack className="text-gray-700 text-xl font-semibold" />
-          </div>
+          </button>
         )}
-        <CalendarTime
-          changeDate={(cv) => {
-            onClick(cv);
-            setFltDate(cv);
-          }}
-          date={fltDate}
-          format={format}
-          inputFormat={inputFormat}
-        />
+
+        <div className="min-w-0 flex-1 h-full">
+          <CalendarTime
+            id={id}
+            changeDate={changeDate}
+            date={fltDate}
+            format={format}
+            inputFormat={inputFormat}
+          />
+        </div>
+
         {arrowNo && (
-          <div
-            className="cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] ml-[0.1rem]"
-            onClick={() => {
-              setFltDate((prev) => {
-                const date = moment(prev).add(1, "day").format("YYYYMMDD");
-                onClick(date);
-                return date;
-              });
-            }}>
+          <button
+            type="button"
+            aria-label={`다음 ${unitName}`}
+            className="shrink-0 cursor-pointer rounded-full hover:bg-gray-200 p-[0.15rem] ml-[0.1rem]"
+            onClick={() => moveDate(1)}>
             <IoIosArrowForward className="text-gray-700 text-xl font-semibold" />
-          </div>
+          </button>
         )}
       </div>
     </div>
   );
+}
+
+export function CommonYearPicker(props: CommonYearPickerProps) {
+  return <CommonDateTimePicker {...props} format="YYYY년" inputFormat="YYYY" />;
 }

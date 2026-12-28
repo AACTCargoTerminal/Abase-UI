@@ -261,6 +261,7 @@ export type TableType2 = {
   onClick?: (row: TableRow) => Promise<boolean>;
   filterFlag?: string;
   doubleClick?: (value: TableRow) => void;
+  pageFilter?: number;
 };
 
 export type TableHandle = {
@@ -670,3 +671,21 @@ export type FhlType = {
   AUTO_SCHEDULE_SID?: number;
   AUTO_SCHEDULE_STR?: string;
 };
+
+export type CommonDateTimePickerProps = {
+  id: string;
+  value?: string;
+  onClick: (value: string) => void;
+  title?: string;
+  check?: boolean;
+  align?: "NONE" | "COL";
+  bg?: string;
+  colSize?: string;
+  arrowNo?: boolean;
+  format?: string;
+  inputFormat?: string;
+};
+export type CommonYearPickerProps = Omit<
+  CommonDateTimePickerProps,
+  "format" | "inputFormat"
+>;
