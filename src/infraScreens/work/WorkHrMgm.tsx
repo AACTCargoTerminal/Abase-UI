@@ -32,6 +32,7 @@ import {
   CommonDropDown,
   CommonMonthDatePicker,
   CommonMultiDrop,
+  CommonYearPicker,
 } from "../../comp/DropDown";
 import { commonHeader2, commonHeader5 } from "../../Util/Header";
 import dayjs from "dayjs";
@@ -40,10 +41,12 @@ import { CommonChk, CommonInput, TimeInput } from "../../comp/Input";
 import { Btn, BtnCust, MenuBtn } from "../../comp/Btn";
 import { TbExclamationCircle } from "react-icons/tb";
 import moment from "moment";
+import { GearAgreeModal } from "../gear/GearApplyAgree";
+import { cx } from "../gear/GearUtil";
 
 dayjs.locale("ko");
 
-const TABS = ["검토 리스트", "스케줄", "심야교통비"];
+const TABS = ["스케줄", "검토 리스트", "심야교통비", "연간현황"];
 const BTN_ARRAY: MenuBtnDataType[] = [
   { KEY: "A", VALUE: "스케줄( 예정 )" },
   { KEY: "B", VALUE: "스케줄( 확정 )" },
@@ -73,7 +76,7 @@ type SetProp = {
 };
 
 const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
-  ({ outParam, param, pgmId }, ref) => {
+  ({ outParam, param, pgmId, deviceType }, ref) => {
     const [tabSelect, setTabSelect] = useState(0);
     const [hrreq, setHrreq] = useState<TableRow[]>([]);
     const [hrpat, setHrpat] = useState<TableRow[]>([]);
@@ -82,14 +85,20 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
     const [trmcd, setTrmcd] = useState<TableRow[]>([]);
     const [trmcdSelect, setTrmcdSelect] = useState("");
     const [date, setDate] = useState(dayjs().format("YYYYMM"));
+    const [date2, setDate2] = useState(dayjs().format("YYYYMMDD"));
+    const [date3, setDate3] = useState(dayjs().format("YYYY"));
     const [userName, setUserName] = useState("");
     const [time, setTime] = useState("");
     const [filterFlag, setFilterFlag] = useState(false);
     const [dropSelect, setDropSelect] = useState("C");
+    const [chk, setChk] = useState(false);
 
     const apprRef = useRef<ReqHandle>(null);
     const beSchRef = useRef<ReqHandle>(null);
     const nightRef = useRef<ReqHandle>(null);
+    const yearRef = useRef<ReqHandle>(null);
+
+    const tabSend = useRef<TableRow | null>(null);
 
     useImperativeHandle(ref, () => ({
       onModalPayload(payload: TableRow) {
@@ -121,19 +130,39 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
       }
     }, [selectedDept]);
 
+    useEffect(() => {
+      if (tabSelect === 1) {
+        if (chk) {
+          apprRef.current?.timeSend?.(date);
+        } else {
+          apprRef.current?.timeSend?.(date2);
+        }
+      }
+    }, [chk, tabSelect, date, date2]);
+
+    useEffect(() => {
+      if (tabSelect === 0 && tabSend.current) {
+        beSchRef.current?.search({ userNameP: tabSend.current.USER_NAME });
+        setUserName(tabSend.current.USER_NAME);
+        tabSend.current = null;
+      }
+    }, [tabSend, tabSelect, date]);
+
     const searchClick = useCallback(
       ({ num, userNameP }: { num?: number; userNameP?: string }) => {
         var tmpTabSelect = num ?? tabSelect;
         var tmpUserName = userNameP ?? userName;
         if (tmpTabSelect === 0) {
-          apprRef.current?.search({ userNameP: tmpUserName });
-        } else if (tmpTabSelect === 1) {
           beSchRef.current?.search({ userNameP: tmpUserName });
+        } else if (tmpTabSelect === 1) {
+          apprRef.current?.search({ userNameP: tmpUserName });
         } else if (tmpTabSelect === 2) {
           nightRef.current?.search({ userNameP: tmpUserName });
+        } else if (tmpTabSelect === 3) {
+          yearRef.current?.search({ userNameP: tmpUserName });
         }
       },
-      [tabSelect, trmcdSelect, userName, apprRef, beSchRef],
+      [tabSelect, trmcdSelect, userName, apprRef, beSchRef, yearRef],
     );
 
     const getExcel = useCallback(
@@ -430,9 +459,9 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
                 value={userName}
                 onChange={(v) => {
                   if (tabSelect === 1) {
-                    beSchRef.current?.nameSend?.({ userNameP: v });
-                  } else if (tabSelect === 0) {
                     apprRef.current?.nameSend?.({ userNameP: v });
+                  } else if (tabSelect === 0) {
+                    beSchRef.current?.nameSend?.({ userNameP: v });
                   }
                   setUserName(v);
                 }}
@@ -471,92 +500,143 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
               />
             </div>
           </CommonContainer>
-          <CommonContainer title="월 설정">
-            <div className="mainInput">
-              <CommonMonthDatePicker
-                id="date"
-                onClick={(v) => {
-                  setDate(v);
-                }}
-                value={date}
-              />
-            </div>
-          </CommonContainer>
-          <CommonContainer title="시간설정 ( 스케줄 전용 )">
-            <div className="flex gap-3 ites-center">
+          {tabSelect !== 3 ? (
+            <CommonContainer
+              title="월 설정"
+              childrenTitle={
+                <div>
+                  <CommonChk
+                    id="chk"
+                    onChange={(v) => {
+                      setChk(v);
+                    }}
+                    value={chk}
+                  />
+                </div>
+              }>
               <div className="mainInput">
-                {" "}
-                <TimeInput
-                  id="time"
-                  value={time}
-                  onChange={(v) => {
-                    if (tabSelect === 1) {
-                      beSchRef.current?.timeSend?.(v);
-                    }
-                    setTime(v);
+                <CommonMonthDatePicker
+                  id="date"
+                  onClick={(v) => {
+                    setDate(v);
+                    setChk(true);
                   }}
+                  value={date}
                 />
               </div>
+            </CommonContainer>
+          ) : (
+            <CommonContainer title="년설정">
               <div className="mainInput">
-                <BtnCust
-                  txt={filterFlag ? "정렬" : "미정렬"}
-                  type="NONE"
-                  onClick={() => {
-                    setFilterFlag((prev) => {
-                      if (tabSelect === 1) {
-                        beSchRef.current?.flagSend?.(!prev);
+                <CommonYearPicker
+                  id="date3"
+                  onClick={(v) => setDate3(v)}
+                  value={date3}
+                />
+              </div>
+            </CommonContainer>
+          )}
+          {tabSelect === 1 && (
+            <CommonContainer
+              title="일 설정"
+              width="60%"
+              childrenTitle={
+                <div>
+                  <CommonChk
+                    id="chk"
+                    onChange={(v) => setChk(!v)}
+                    value={!chk}
+                  />
+                </div>
+              }>
+              <div className="mainInput">
+                <CommonDatePicker
+                  id="date"
+                  onClick={(v) => {
+                    setDate2(v);
+                    setChk(false);
+                  }}
+                  value={date2}
+                />
+              </div>
+            </CommonContainer>
+          )}
+          {tabSelect === 0 && (
+            <CommonContainer title="시간설정 ( 스케줄 전용 )">
+              <div className="flex gap-3 ites-center">
+                <div className="mainInput">
+                  {" "}
+                  <TimeInput
+                    id="time"
+                    value={time}
+                    onChange={(v) => {
+                      if (tabSelect === 0) {
+                        beSchRef.current?.timeSend?.(v);
                       }
-                      return !prev;
-                    });
-                  }}
-                />
+                      setTime(v);
+                    }}
+                  />
+                </div>
+                <div className="mainInput">
+                  <BtnCust
+                    txt={filterFlag ? "정렬" : "미정렬"}
+                    type="NONE"
+                    onClick={() => {
+                      setFilterFlag((prev) => {
+                        if (tabSelect === 0) {
+                          beSchRef.current?.flagSend?.(!prev);
+                        }
+                        return !prev;
+                      });
+                    }}
+                  />
+                </div>
+                <div className="mainInput">
+                  <CommonDropDown
+                    data={[
+                      { CODE_CODE: "A", CODE_NAME: "예정" },
+                      { CODE_CODE: "B", CODE_NAME: "최신" },
+                      { CODE_CODE: "C", CODE_NAME: "예정+최신" },
+                    ]}
+                    dropHeight="10rem"
+                    header={commonHeader2}
+                    id="sch"
+                    inputKey={{
+                      key: "CODE_CODE",
+                      showKey: "0",
+                      value: dropSelect,
+                    }}
+                    onClick={(r) => {
+                      if (tabSelect === 0) {
+                        beSchRef.current?.dropSend?.(r.CODE_CODE);
+                      }
+                      setDropSelect(r.CODE_CODE);
+                    }}
+                  />
+                </div>
               </div>
-              <div className="mainInput">
-                <CommonDropDown
-                  data={[
-                    { CODE_CODE: "A", CODE_NAME: "예정" },
-                    { CODE_CODE: "B", CODE_NAME: "최신" },
-                    { CODE_CODE: "C", CODE_NAME: "예정+최신" },
-                  ]}
-                  dropHeight="10rem"
-                  header={commonHeader2}
-                  id="sch"
-                  inputKey={{
-                    key: "CODE_CODE",
-                    showKey: "0",
-                    value: dropSelect,
-                  }}
-                  onClick={(r) => {
-                    if (tabSelect === 1) {
-                      beSchRef.current?.dropSend?.(r.CODE_CODE);
-                    }
-                    setDropSelect(r.CODE_CODE);
-                  }}
-                />
-              </div>
-            </div>
-          </CommonContainer>
+            </CommonContainer>
+          )}
         </div>
         <CommonTab
           tabs={TABS}
           active={tabSelect}
           setActive={(v) => {
             setTabSelect(v);
-            setUserName("");
           }}>
-          <ApproveList
+          <BeSchList
             hrreq={hrreq}
             pgmId={pgmId}
-            ref={apprRef}
+            ref={beSchRef}
             deptCode={hrpatSelect}
             terminalCode={trmcdSelect}
             userName={userName}
             date={date}
           />
-          <BeSchList
+          <ApproveList
             hrreq={hrreq}
             pgmId={pgmId}
-            ref={beSchRef}
+            ref={apprRef}
             deptCode={hrpatSelect}
             terminalCode={trmcdSelect}
             userName={userName}
@@ -570,6 +650,20 @@ const WorkHrMgm = forwardRef<PageHandle, DefInfraComp>(
             terminalCode={trmcdSelect}
             userName={userName}
             date={date}
+          />
+          <YearList
+            hrreq={hrreq}
+            pgmId={pgmId}
+            ref={yearRef}
+            deptCode={hrpatSelect}
+            terminalCode={trmcdSelect}
+            userName={userName}
+            date={date3}
+            onClick={(r) => {
+              tabSend.current = r;
+              setDate(r.DATE);
+              setTabSelect(0);
+            }}
           />
         </CommonTab>
       </div>
@@ -631,7 +725,11 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
     const [hrreqHrSelect, setHrreqHrSelect] = useState("T");
 
     useEffect(() => {
-      setHrreqHr([{ CODE_CODE: "", CODE_NAME: "-" }, ...hrreq]);
+      setHrreqHr([
+        { CODE_CODE: "", CODE_NAME: "-" },
+        { CODE_CODE: "ZZ", CODE_NAME: "인사팀 미검토" },
+        ...hrreq,
+      ]);
     }, [hrreq]);
 
     const [grid1, setGrid1] = useState<TableRow[]>([]);
@@ -640,6 +738,8 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
 
     const [otFlag, setOtFlag] = useState<boolean>(false);
     const [name, setName] = useState("");
+    const [time, setTime] = useState("");
+    const [next, setNext] = useState(false);
 
     useImperativeHandle(ref, () => ({
       search({ userNameP }) {
@@ -647,6 +747,9 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
       },
       nameSend({ userNameP }) {
         setName(String(userNameP ?? ""));
+      },
+      timeSend(time) {
+        setTime(time);
       },
     }));
 
@@ -661,9 +764,8 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
       map.set("reqFlag", hrreqHrSelect || "");
       map.set("deptCode", deptCode || "");
       map.set("terminalCode", terminalCode || "");
-      map.set("date", date);
+      map.set("date", time);
       map.set("userName", "");
-      map.set("otFlag", otFlag ? "Y" : "N");
 
       sendLoading(true);
 
@@ -686,7 +788,7 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
       }
 
       setGrid1([]);
-    }, [deptCode, userName, terminalCode, date, hrreqHrSelect, otFlag]);
+    }, [deptCode, userName, terminalCode, date, hrreqHrSelect, time]);
     const compClick = useCallback(async () => {
       const tmp = grid1Ref.current?.getChk();
 
@@ -821,14 +923,20 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
     const filteredGrid1 = useMemo(() => {
       const keyword = name.trim().toLowerCase();
 
-      if (!keyword) return grid1;
+      return grid1.filter((row) => {
+        const nameMatch =
+          !keyword ||
+          String(row.USER_NAME ?? "")
+            .toLowerCase()
+            .includes(keyword);
 
-      return grid1.filter((row) =>
-        String(row.USER_NAME ?? "")
-          .toLowerCase()
-          .includes(keyword),
-      );
-    }, [grid1, name]);
+        const otMatch = !otFlag || String(row.REQ_START_TIME ?? "") !== "";
+
+        const nextMatch = !next || String(row.NEXT_MON_FLAG ?? "N") === "N";
+
+        return nameMatch && otMatch && nextMatch;
+      });
+    }, [grid1, name, otFlag, next]);
 
     return (
       <div className="grid grid-rows-[10rem_10rem_1fr] gap-2">
@@ -861,6 +969,14 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                     value={otFlag}
                     onChange={(v) => setOtFlag(v)}
                     title="시간외근무 유무"
+                  />
+                </div>
+                <div className="mainInput">
+                  <CommonChk
+                    id="next"
+                    value={next}
+                    onChange={(v) => setNext(v)}
+                    title="이월제거"
                   />
                 </div>
                 <div className="mainInput">
@@ -917,6 +1033,7 @@ const ApproveList = forwardRef<ReqHandle, SetProp>(
                 header={GRID1_APPR_HEADER}
                 height="34rem"
                 width="100%"
+                pageFilter={15}
                 doubleClick={(v) => {
                   openModal({
                     array: [
@@ -1329,6 +1446,12 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
       USER: new Set(),
     });
 
+    const [hoverCell, setHoverCell] = useState<{
+      userSid: string;
+      row: number;
+      col: number;
+    } | null>(null);
+
     const [showSelectedOnly, setShowSelectedOnly] = useState(false);
     const [dropSelect, setDropSelect] = useState("C");
 
@@ -1362,6 +1485,23 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
         setSort(null);
       },
     }));
+
+    const getHoverShadow = (userSid: string, row: number, col: number) => {
+      const isRowHover =
+        hoverCell?.userSid === userSid && hoverCell?.row === row;
+
+      const isColHover = hoverCell?.col === col;
+
+      if (isRowHover && isColHover) {
+        return "inset 0 0 0 100px rgba(59, 100, 170, 0.30)";
+      }
+
+      if (isRowHover || isColHover) {
+        return "inset 0 0 0 100px rgba(59, 100, 170, 0.10)";
+      }
+
+      return undefined;
+    };
 
     // 이름 필터링
     const filteredGrid2 = useMemo(() => {
@@ -1696,7 +1836,11 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                       }`}
                       style={{
                         gridColumn: i + 3,
-                        gridRow: 1,
+                        gridRow: 1, // 요일은 2
+                        boxShadow:
+                          hoverCell?.col === i + 3
+                            ? "inset 0 0 0 100px rgba(255, 255, 255, 0.18)"
+                            : undefined,
                       }}>
                       {v.day}
                     </div>
@@ -1730,6 +1874,10 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                     style={{
                       gridColumn: i + dayCount + 3,
                       gridRow: "1 / span 2",
+                      boxShadow:
+                        hoverCell?.col === i + dayCount + 3
+                          ? "inset 0 0 0 100px rgba(255, 255, 255, 0.18)"
+                          : undefined,
                     }}
                     title={`${v.title}${v.sub} 정렬`}
                     aria-label={`${v.title}${v.sub} ${
@@ -1765,6 +1913,7 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
             return (
               <div
                 key={tmp}
+                onMouseLeave={() => setHoverCell(null)}
                 className="grid text-xs text-slate-700 select-none"
                 style={{
                   gridTemplateColumns,
@@ -1787,6 +1936,10 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                   style={{
                     gridColumn: 1,
                     gridRow: `1 / span ${rows.length}`,
+                    boxShadow:
+                      hoverCell?.userSid === tmp
+                        ? "inset 0 0 0 100px rgba(59, 100, 170, 0.10)"
+                        : undefined,
                   }}>
                   {String(user.USER_NAME ?? "")}
                 </div>
@@ -1806,6 +1959,11 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                         style={{
                           gridColumn: 2,
                           gridRow: rowIndex + 1,
+                          boxShadow: getHoverShadow(
+                            String(row.USER_SID),
+                            rowIndex,
+                            2,
+                          ),
                         }}>
                         {isFuture ? "예정" : "최신"}
                       </div>
@@ -1833,6 +1991,13 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                         return (
                           <div
                             key={v.day}
+                            onMouseEnter={() =>
+                              setHoverCell({
+                                userSid: String(row.USER_SID),
+                                row: rowIndex,
+                                col: dayIndex + 3,
+                              })
+                            }
                             onClick={(e) => {
                               e.preventDefault();
 
@@ -1853,7 +2018,8 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                                 ],
                               });
                             }}
-                            className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} cursor-cell select-none hover:bg-gray-300
+                            className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} cursor-cell select-none
+                          
                     ${timeValid ? "bg-[#FFF4CC]" : teamFlag ? "" : "bg-gray-200"}
                     ${work?.APPROVE_FLAG === "Y" ? "text-[#0070C0]" : ""} 
                     ${work?.TIME_FLAG === "Y" ? "font-[1000]" : ""}
@@ -1861,6 +2027,11 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                             style={{
                               gridColumn: dayIndex + 3,
                               gridRow: rowIndex + 1,
+                              boxShadow: getHoverShadow(
+                                String(row.USER_SID),
+                                rowIndex,
+                                dayIndex + 3,
+                              ),
                             }}>
                             {workName}
                           </div>
@@ -1871,10 +2042,25 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
                       {summary.map((v, summaryIndex) => (
                         <div
                           key={v.key}
-                          className={`${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass} bg-[#EEF3F8] font-medium tabular-nums`}
+                          onMouseEnter={() =>
+                            setHoverCell({
+                              userSid: String(row.USER_SID),
+                              row: rowIndex,
+                              col: dayCount + summaryIndex + 3,
+                            })
+                          }
+                          className={`
+      ${dropSelect === "C" ? (isFuture ? cellClass : cellClassB) : cellClass}
+      bg-[#EEF3F8] font-medium tabular-nums
+    `}
                           style={{
                             gridColumn: dayCount + summaryIndex + 3,
                             gridRow: rowIndex + 1,
+                            boxShadow: getHoverShadow(
+                              String(row.USER_SID),
+                              rowIndex,
+                              dayCount + summaryIndex + 3,
+                            ),
                           }}>
                           {String(row[v.key] ?? 0)}
                         </div>
@@ -1946,6 +2132,428 @@ const BeSchList = forwardRef<ReqHandle, SetProp>(
           {/* 현재 페이지 */}
           <div className="shrink-0 whitespace-nowrap text-xs tabular-nums text-slate-500">
             {currentPage} / {totalPage}
+          </div>
+        </div>
+      </div>
+    );
+  },
+);
+
+const yearSummary = [
+  {
+    key: "ANN_DAY",
+    title: "사용연차",
+    header: "bg-[#263B59]",
+    body: "bg-blue-50/60",
+    text: "text-blue-700",
+  },
+
+  {
+    key: "NOPAY_COUNT",
+    title: "무급일수",
+    header: "bg-[#70513B]",
+    body: "bg-orange-50/60",
+    text: "text-orange-700",
+  },
+  {
+    key: "PAY_COUNT",
+    title: "유급일수",
+    header: "bg-[#51466B]",
+    body: "bg-violet-50/60",
+    text: "text-violet-700",
+  },
+  {
+    key: "HOLIDAY_USE",
+    title: "사용휴무",
+    header: "bg-[#28504C]",
+    body: "bg-emerald-50/60",
+    text: "text-emerald-700",
+  },
+  {
+    key: "SCH_COM_COUNT",
+    title: "검토일수",
+    header: "bg-[#475569]",
+    body: "bg-slate-50",
+    text: "text-slate-700",
+  },
+] as const;
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+const PAGE_SIZE = 20;
+const PAGE_GROUP_SIZE = 10;
+
+const NAME_WIDTH = 80;
+const CELL_WIDTH = 24;
+
+const grid1Template = `${NAME_WIDTH}px repeat(
+  ${yearSummary.length * 12}, minmax(${CELL_WIDTH}px, 1fr)
+)`;
+
+const YearList = forwardRef<ReqHandle, SetProp>(
+  ({ hrreq, pgmId, deptCode, terminalCode, userName, date, onClick }, ref) => {
+    const [grid1, setGrid1] = useState<TableRow[]>([]);
+    const [page, setPage] = useState(1);
+    const [hoverCell, setHoverCell] = useState<{
+      row: number;
+      col: string;
+    } | null>(null);
+
+    // ==============================
+    // 페이지네이션
+    // ==============================
+
+    const totalCount = grid1.length;
+
+    const totalPage = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+    const currentGroup = Math.floor((page - 1) / PAGE_GROUP_SIZE);
+
+    const startPage = currentGroup * PAGE_GROUP_SIZE + 1;
+
+    const endPage = Math.min(startPage + PAGE_GROUP_SIZE - 1, totalPage);
+
+    const pageNumbers = Array.from(
+      { length: endPage - startPage + 1 },
+      (_, i) => startPage + i,
+    );
+
+    const filterGrid = useMemo(() => {
+      if (!userName) return grid1;
+      const keyword = userName.trim().toLowerCase();
+      return grid1.filter((v) =>
+        String(v.USER_NAME ?? "")
+          .toLowerCase()
+          .includes(keyword),
+      );
+    }, [userName, grid1]);
+    const pageGrid = filterGrid.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+    const movePage = (nextPage: number) => {
+      setPage(Math.max(1, Math.min(nextPage, totalPage)));
+    };
+
+    // ==============================
+    // 조회
+    // ==============================
+
+    const searchClick = useCallback(async () => {
+      if (!deptCode) {
+        sendErr("부서를 선택해주세요");
+        return;
+      }
+
+      const map = new Map<string, any>();
+
+      map.set("type", "ANNSUM");
+      map.set("reqFlag", "");
+      map.set("deptCode", deptCode || "");
+      map.set("terminalCode", terminalCode || "");
+      map.set("date", date);
+      map.set("userName", "");
+
+      sendLoading(true);
+
+      try {
+        const ret = await getApi<Record<number, TableRow[]>>({
+          baseUrl: "INFRA",
+          method: "POST",
+          url: `/work/getWorkL010_008`,
+          pgmId: pgmId,
+          sucFlag: true,
+          params: map,
+        });
+
+        if (ret.ok) {
+          setGrid1(ret.data?.[0] ?? []);
+          setPage(1);
+        }
+      } finally {
+        sendLoading(false);
+      }
+    }, [deptCode, terminalCode, date, pgmId]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        search() {
+          searchClick();
+        },
+      }),
+      [searchClick],
+    );
+
+    // ==============================
+    // UI
+    // ==============================
+
+    return (
+      <div className="flex min-w-0 flex-col rounded-lg border border-slate-300 bg-white text-xs">
+        {/* 상단 제목 */}
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <span className="h-4 w-1 rounded-full bg-[#1F2A44]" />
+
+            <span className="text-sm font-bold text-[#1F2A44]">
+              연간 근태현황
+            </span>
+
+            <span className="font-medium text-slate-500">
+              {String(date ?? "").slice(0, 4)}년
+            </span>
+          </div>
+
+          <div className="text-slate-500">
+            총{" "}
+            <span className="font-bold text-[#1F2A44]">
+              {totalCount.toLocaleString()}
+            </span>
+            명
+          </div>
+        </div>
+
+        {/* 테이블 스크롤 영역 */}
+        <div
+          className="relative max-h-[calc(100vh-280px)] overflow-auto"
+          onMouseLeave={() => setHoverCell(null)}>
+          <div
+            style={{
+              minWidth: NAME_WIDTH + yearSummary.length * 12 * CELL_WIDTH,
+            }}>
+            {/* 고정 헤더 */}
+            <div className="sticky top-0 z-30">
+              {/* 1단 헤더 - 항목명 */}
+              <div
+                className="grid text-white"
+                style={{ gridTemplateColumns: grid1Template }}>
+                <div className="sticky left-0 z-40 flex h-9 items-center justify-center border-b border-r border-white/20 bg-[#1F2A44] font-semibold">
+                  구분
+                </div>
+
+                {yearSummary.map((v) => (
+                  <div
+                    key={v.key}
+                    style={{ gridColumn: "span 12" }}
+                    className={`
+                      flex h-9 items-center justify-center
+                      border-b border-r border-white/20
+                      font-semibold tracking-wide
+                      ${v.header}
+                    `}>
+                    {v.title}
+                  </div>
+                ))}
+              </div>
+
+              {/* 2단 헤더 - 월 */}
+              <div
+                className="grid bg-slate-200 font-semibold text-slate-700"
+                style={{ gridTemplateColumns: grid1Template }}>
+                <div className="sticky left-0 z-40 flex h-8 items-center justify-center border-b border-r border-slate-300 bg-[#E2E8F0]">
+                  성명
+                </div>
+
+                {yearSummary.map((yv) =>
+                  MONTHS.map((month) => (
+                    <div
+                      key={`${yv.key}_${month}`}
+                      className={`
+                        flex h-8 items-center justify-center
+                        border-b border-r border-slate-300
+                        ${
+                          hoverCell?.col === `${yv.key}_${month}`
+                            ? "bg-slate-300"
+                            : "bg-slate-200"
+                        }
+                        ${month === 12 ? "border-r-2 border-r-slate-400" : ""}
+                      `}>
+                      {month}
+                    </div>
+                  )),
+                )}
+              </div>
+            </div>
+
+            {/* 데이터 영역 */}
+            {pageGrid.map((v, i) => (
+              <div
+                key={String(v.USER_SID ?? i)}
+                className="group grid"
+                style={{ gridTemplateColumns: grid1Template }}>
+                {/* 성명 고정 컬럼 */}
+                <div
+                  className={`
+                    sticky left-0 z-10 flex h-8
+                    items-center justify-center
+                    border-b border-r border-slate-300
+                    font-semibold text-[#1F2A44]
+              ${
+                hoverCell?.row === i
+                  ? "bg-[#E2EAF5]"
+                  : i % 2 === 0
+                    ? "bg-white"
+                    : "bg-slate-100"
+              }
+                  `}
+                  onMouseLeave={() => setHoverCell(null)}>
+                  {v.USER_NAME ?? ""}
+                </div>
+
+                {/* 월별 집계 데이터 */}
+                {yearSummary.map((yv) =>
+                  MONTHS.map((month) => {
+                    const colKey = `${yv.key}_${month}`;
+                    const sumValue = v?.[`${month}_${yv.key}`] ?? 0;
+
+                    const isZero = Number(sumValue) === 0;
+
+                    // 동일한 가로 행
+                    const isRowHover = hoverCell?.row === i;
+
+                    // 동일한 세로 열
+                    const isColHover = hoverCell?.col === colKey;
+
+                    // 마우스가 위치한 셀
+                    const isCellHover = isRowHover && isColHover;
+
+                    return (
+                      <div
+                        key={colKey}
+                        onMouseEnter={() =>
+                          setHoverCell({
+                            row: i,
+                            col: colKey,
+                          })
+                        }
+                        onClick={(e) => {
+                          e.preventDefault();
+
+                          onClick?.({
+                            USER_NAME: v.USER_NAME ?? "",
+                            DATE: v.YEAR + String(month).padStart(2, "0"),
+                          });
+                        }}
+                        className={`
+              flex h-8 items-center justify-center
+              border-b border-r border-slate-200
+              tabular-nums text-[11px]
+              cursor-pointer
+
+              ${
+                isCellHover
+                  ? "bg-[#A5BCD9]"
+                  : isRowHover || isColHover
+                    ? "bg-[#E2EAF5]"
+                    : yv.body
+              }
+
+              ${
+                isCellHover
+                  ? "font-extrabold text-[#1F2A44]"
+                  : isZero
+                    ? "font-normal text-slate-300"
+                    : `font-extrabold ${yv.text}`
+              }
+
+              ${month === 12 ? "border-r-2 border-r-slate-400" : ""}
+            `}>
+                        {sumValue}
+                      </div>
+                    );
+                  }),
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* 조회 데이터 없음 */}
+          {totalCount === 0 && (
+            <div className="sticky left-0 flex h-48 w-full items-center justify-center text-sm text-slate-400">
+              조회된 데이터가 없습니다.
+            </div>
+          )}
+        </div>
+
+        {/* 페이지네이션 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
+          {/* 현재 표시 범위 */}
+          <div className="text-slate-500">
+            <span className="font-semibold text-slate-700">
+              {totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}
+              {" - "}
+              {Math.min(page * PAGE_SIZE, totalCount)}
+            </span>
+            {" / "}
+            {totalCount.toLocaleString()}명
+          </div>
+
+          {/* 페이지 버튼 */}
+          <div className="flex items-center gap-1">
+            {/* 이전 페이지 그룹 */}
+            <button
+              type="button"
+              title="이전 페이지 그룹"
+              disabled={startPage === 1}
+              onClick={() => movePage(startPage - 1)}
+              className="h-7 w-7 rounded border border-slate-300 bg-white font-bold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-30">
+              «
+            </button>
+
+            {/* 이전 페이지 */}
+            <button
+              type="button"
+              title="이전 페이지"
+              disabled={page === 1}
+              onClick={() => movePage(page - 1)}
+              className="h-7 w-7 rounded border border-slate-300 bg-white font-bold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-30">
+              ‹
+            </button>
+
+            {/* 페이지 번호 */}
+            {pageNumbers.map((p) => (
+              <button
+                type="button"
+                key={p}
+                aria-current={p === page ? "page" : undefined}
+                onClick={() => movePage(p)}
+                className={`
+                  h-7 min-w-7 rounded border px-1.5
+                  font-semibold transition-colors
+                  ${
+                    p === page
+                      ? "border-[#1F2A44] bg-[#1F2A44] text-white shadow-sm"
+                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-200"
+                  }
+                `}>
+                {p}
+              </button>
+            ))}
+
+            {/* 다음 페이지 */}
+            <button
+              type="button"
+              title="다음 페이지"
+              disabled={page === totalPage}
+              onClick={() => movePage(page + 1)}
+              className="h-7 w-7 rounded border border-slate-300 bg-white font-bold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-30">
+              ›
+            </button>
+
+            {/* 다음 페이지 그룹 */}
+            <button
+              type="button"
+              title="다음 페이지 그룹"
+              disabled={endPage === totalPage}
+              onClick={() => movePage(endPage + 1)}
+              className="h-7 w-7 rounded border border-slate-300 bg-white font-bold text-slate-600 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-30">
+              »
+            </button>
+          </div>
+
+          <div className="text-slate-500">
+            <span className="font-semibold text-[#1F2A44]">{page}</span>
+            {" / "}
+            {totalPage} 페이지
           </div>
         </div>
       </div>

@@ -12,13 +12,6 @@ import {
   sendLoading,
 } from "../../Util/Util";
 import {
-  ApplyDetail,
-  ApplyListRow,
-  ConfirmBox,
-  EmptyBox,
-  PastList,
-} from "../gear/GearUtil";
-import {
   CommonDatePicker,
   CommonDateTimePicker,
   CommonDropDown,

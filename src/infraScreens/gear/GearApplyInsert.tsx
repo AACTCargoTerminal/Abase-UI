@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { ModalComp, TableRow } from "../../Util/Type";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { ModalComp, TableHeaderType, TableRow } from "../../Util/Type";
 import {
   getApi,
   getInt,
@@ -9,48 +9,62 @@ import {
 } from "../../Util/Util";
 import { CommonDropDown } from "../../comp/DropDown";
 import { CommonChk, CommonInput, CommonLabel } from "../../comp/Input";
-import { useSelector } from "react-redux";
-import type { RootState } from "../../slices/store";
-import { Btn } from "../../comp/Btn";
+import { BtnCust } from "../../comp/Btn";
 import { commonHeader2 } from "../../Util/Header";
-import { ModalCust, ToggleBtn } from "../../comp/Common";
-import { GearAgreeDoc } from "./GearAgreeDoc";
+import { ToggleBtn } from "../../comp/Common";
+import { GearAgreeModal } from "./GearApplyAgree";
+import { Badge } from "../../comp/Badge";
+import { NoticeBox } from "../../comp/Box";
 import {
-  codeKey,
   cx,
-  sizesOf,
-  sizeNameOf,
-  pickupTimeRows,
-  pickupDayRows,
-  formatDate,
-  formatTime,
-  normalizeGearRows,
-  cancelStatusName,
+  codeKey,
   MODAL_BODY,
   payDate,
+  formatDate,
+  formatTime,
+  pickupDayRows,
+  pickupTimeRows,
+  sizesOf,
+  sizeNameOf,
+  normalizeGearRows,
+  cancelStatusName,
+  type ApplyView,
   C,
-  LABEL_W,
-  FORM_SIZE_HEADER,
-  STATUS_DOT,
-  Field,
 } from "./GearUtil";
 
+const FIELD_W = "19rem";
+const LABEL_W = "6.75rem";
+const FORM_SIZE_HEADER: TableHeaderType[] = [
+  { key: "CODE_NAME", value: "", w: "8rem" },
+];
+
+const CARD_SM = "rounded-lg border border-slate-200 bg-white";
+const ROW_GRID = "col-span-3 grid grid-cols-subgrid items-center px-6";
+
+const STATUS_DOT: Record<string, string> = {
+  ISSUED: "bg-emerald-500",
+  PARTIAL: "bg-blue-500",
+  APPLY: "bg-amber-400",
+  NOSHOW: "bg-rose-400",
+};
+
 export default function GearApplyInsert(props: ModalComp) {
-  const viewSid = props.param?.["gearApplySid"] || 0;
-  return viewSid ? (
-    <ApplyView {...props} sid={viewSid} />
-  ) : (
-    <ApplyForm {...props} />
-  );
+  const row: TableRow | undefined = props.param?.["ROW"];
+  return row ? <ApplyView {...props} r={row} /> : <ApplyForm {...props} />;
 }
 
 /* ===== 신청 ===== */
 
-function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
+function ApplyForm({
+  param,
+  pgmId,
+  headerAction,
+  onClose,
+  outParam,
+}: ModalComp) {
   const [tabRows, setTabRows] = useState<TableRow[]>([]);
   const [itemSizes, setItemSizes] = useState<TableRow[]>([]);
   const [reasonRows, setReasonRows] = useState<TableRow[]>([]);
-  const user = useSelector((state: RootState) => state.user.userInfo);
   const [typeRows, setTypeRows] = useState<TableRow[]>([]);
   const [typeIdx, setTypeIdx] = useState(0);
   const [items, setItems] = useState<TableRow[]>([]);
@@ -102,7 +116,7 @@ function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
   }, []);
 
   useEffect(() => {
-    if (headerAction?.type === "저장") saveClick();
+    if (headerAction?.type === "신청") saveClick();
   }, [headerAction?.type]);
 
   useEffect(() => {
@@ -286,39 +300,30 @@ function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
             </div>
           )}
           {typeRow["AVAILABLE_FLAG"] === "N" && (
-            <div
-              className={cx(
-                C.warn,
-                "border-rose-100 bg-rose-50/40 text-rose-700",
-              )}>
-              {typeRow["REASON"]}
-            </div>
+            <NoticeBox color="red">{typeRow["REASON"]}</NoticeBox>
           )}
           {needSign && (
-            <div
-              className={cx(
-                C.warn,
-                "flex items-center justify-between gap-2 border-amber-100 bg-amber-50/40",
-              )}>
-              <span className="text-amber-800">
-                신규 신청은 동의서 서명이 필요합니다. 서명 등록 후 다시
-                신청하세요.
-              </span>
-              <div className="mainInput w-[6rem]">
-                <Btn
-                  txt="서명 등록"
-                  type="NONE"
-                  onClick={() => {
-                    onClose();
-                    openModal({
-                      array: [
-                        { id: "USER_INFO", name: "사용자 정보", param: {} },
-                      ],
-                    });
-                  }}
-                />
-              </div>
-            </div>
+            <NoticeBox
+              color="amber"
+              right={
+                <div className="mainInput w-[6rem]">
+                  <BtnCust
+                    txt="서명 등록"
+                    type="NONE"
+                    onClick={() => {
+                      onClose();
+                      openModal({
+                        array: [
+                          { id: "USER_INFO", name: "사용자 정보", param: {} },
+                        ],
+                      });
+                    }}
+                  />
+                </div>
+              }>
+              신규 신청은 동의서 서명이 필요합니다. 서명 등록 후 다시
+              신청하세요.
+            </NoticeBox>
           )}
           {available && (
             <div className="grid grid-cols-2 gap-4">
@@ -420,7 +425,7 @@ function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
             <div className="grid grid-cols-[minmax(0,3fr)_minmax(8rem,2fr)_minmax(5rem,1fr)] gap-x-6">
               <div
                 className={cx(
-                  C.rowGrid,
+                  ROW_GRID,
                   "h-[2rem] border-b border-slate-200 bg-slate-50 font-semibold text-slate-500",
                 )}>
                 <div className={isReplace ? "pl-7" : ""}>품목</div>
@@ -434,7 +439,7 @@ function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
                   <div
                     key={r["ITEM_CODE"]}
                     className={cx(
-                      C.rowGrid,
+                      ROW_GRID,
                       "h-[2.5rem] border-b border-slate-100 last:border-b-0",
                       vi % 2 === 1 && "bg-slate-50/60",
                     )}>
@@ -496,46 +501,48 @@ function ApplyForm({ pgmId, onClose, headerAction, outParam }: ModalComp) {
         </div>
       )}
 
-      <ModalCust
-        open={agreeOpen}
-        size="lg"
-        title="피복 지급 동의서"
-        selectNod={0}
-        childrenTitle={{
-          0: [
-            <Btn
-              key="agree"
-              txt="동의하고 신청"
-              type="SAVE"
-              onClick={() => {
-                setAgreeOpen(false);
-                saveClick(true);
-              }}
-            />,
-          ],
+      <GearAgreeModal
+        data={
+          agreeOpen
+            ? {
+                LABEL: "내용을 확인하고 동의하면 신청됩니다.",
+                SIZES: Object.fromEntries(
+                  items
+                    .filter((r) => r["CHK"])
+                    .map((r) => [
+                      r["ITEM_CODE"],
+                      r["SIZE_TYPE"]
+                        ? sizeNameOf(itemSizes, r["ITEM_CODE"], r["SIZE_CODE"])
+                        : "○",
+                    ]),
+                ),
+              }
+            : null
+        }
+        itemSizes={itemSizes}
+        deviceType={param["DEVICE_TYPE"]}
+        onClose={() => setAgreeOpen(false)}
+        onAgree={() => {
+          setAgreeOpen(false);
+          saveClick(true);
         }}
-        onClose={() => setAgreeOpen(false)}>
-        <div className={MODAL_BODY}>
-          <span className={C.sub}>내용을 확인하고 동의하면 신청됩니다.</span>
-          <GearAgreeDoc
-            user={user}
-            sizeOf={(code) => {
-              const r = items.find((x) => x["CHK"] && x["ITEM_CODE"] === code);
-              if (!r) return "";
-              return r["SIZE_TYPE"]
-                ? sizeNameOf(itemSizes, r["ITEM_CODE"], r["SIZE_CODE"])
-                : "○";
-            }}
-          />
-        </div>
-      </ModalCust>
+      />
+    </div>
+  );
+}
+
+function Field({ children }: { children: ReactNode }) {
+  return (
+    <div className="mainInput" style={{ width: FIELD_W }}>
+      {children}
     </div>
   );
 }
 
 /* ===== 신청 상세 ===== */
 
-function ApplyView({ pgmId, onClose, sid }: ModalComp & { sid: number }) {
+function ApplyView({ pgmId, onClose, r }: ModalComp & { r: TableRow }) {
+  const sid = r["GEAR_APPLY_SID"];
   const [detail, setDetail] = useState<TableRow[]>([]);
 
   useEffect(() => {
@@ -604,19 +611,17 @@ function ApplyView({ pgmId, onClose, sid }: ModalComp & { sid: number }) {
         <span className="text-[1.15em] font-semibold tabular-nums text-slate-900">
           {h["APPLY_NO"]}
         </span>
-        <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 font-semibold ring-1 ring-inset ring-slate-200">
-          <span
-            className={cx(
-              "h-1.5 w-1.5 rounded-full",
-              STATUS_DOT[status] || "bg-slate-300",
-            )}
-          />
-          {status === "CANCEL" ? cancelStatusName(h) : h["APPLY_STATUS_NAME"]}
-        </span>
+        <Badge
+          className="ml-auto bg-white px-2 py-0.5 ring-1 ring-inset ring-slate-200"
+          dot={STATUS_DOT[status] || "bg-slate-300"}
+          txt={
+            status === "CANCEL" ? cancelStatusName(h) : h["APPLY_STATUS_NAME"]
+          }
+        />
       </div>
 
       <div
-        className={cx("grid overflow-hidden", C.cardSm)}
+        className={cx("grid overflow-hidden", CARD_SM)}
         style={{
           gridTemplateColumns: `repeat(${facts.length}, minmax(0, 1fr))`,
         }}>
@@ -661,7 +666,7 @@ function ApplyView({ pgmId, onClose, sid }: ModalComp & { sid: number }) {
         <div
           className={cx(
             "max-h-[18rem] divide-y divide-slate-100 overflow-y-auto",
-            C.cardSm,
+            CARD_SM,
           )}>
           {rows.map((r, i) => (
             <div
