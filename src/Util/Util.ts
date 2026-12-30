@@ -1133,39 +1133,26 @@ export async function getClassValue(
   return [];
 }
 
-export function getDiffDays(startDate: string, endDate: string): number {
-  const isValidDate = (dateStr: string): boolean => {
-    if (!/^\d{8}$/.test(dateStr)) {
-      return false;
-    }
-
-    const year = Number(dateStr.substring(0, 4));
-    const month = Number(dateStr.substring(4, 6));
-    const day = Number(dateStr.substring(6, 8));
-
-    const date = new Date(year, month - 1, day);
-
-    return (
-      date.getFullYear() === year &&
-      date.getMonth() === month - 1 &&
-      date.getDate() === day
-    );
-  };
-
-  if (!isValidDate(startDate) || !isValidDate(endDate)) {
+export function getDiffDays(
+  startDate: string | number,
+  endDate: string | number,
+): number {
+  const startDateStr = String(startDate);
+  const endDateStr = String(endDate);
+  if (!isValidDate(startDateStr) || !isValidDate(endDateStr)) {
     return -1;
   }
 
   const s = new Date(
-    Number(startDate.substring(0, 4)),
-    Number(startDate.substring(4, 6)) - 1,
-    Number(startDate.substring(6, 8)),
+    Number(startDateStr.substring(0, 4)),
+    Number(startDateStr.substring(4, 6)) - 1,
+    Number(startDateStr.substring(6, 8)),
   );
 
   const e = new Date(
-    Number(endDate.substring(0, 4)),
-    Number(endDate.substring(4, 6)) - 1,
-    Number(endDate.substring(6, 8)),
+    Number(endDateStr.substring(0, 4)),
+    Number(endDateStr.substring(4, 6)) - 1,
+    Number(endDateStr.substring(6, 8)),
   );
 
   const diff = Math.floor((e.getTime() - s.getTime()) / 86400000);
@@ -1174,8 +1161,9 @@ export function getDiffDays(startDate: string, endDate: string): number {
 }
 
 //YYYYMMDD 날짜 검증
-export const isValidDate = (dateStr: string): boolean => {
-  // YYYYMMDD 형식 확인
+export const isValidDate = (value: string | number): boolean => {
+  const dateStr = String(value ?? "");
+
   if (!/^\d{8}$/.test(dateStr)) {
     return false;
   }
@@ -1192,7 +1180,6 @@ export const isValidDate = (dateStr: string): boolean => {
     date.getDate() === day
   );
 };
-
 export async function checkPdfPassword(file: File): Promise<boolean> {
   const buffer = await file.arrayBuffer();
 
